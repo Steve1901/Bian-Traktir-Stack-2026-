@@ -1,12 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Calendar,
-  ChevronDown,
   Plus,
   KeyRound,
   Check,
   Copy,
-  Share2,
   Menu,
   X,
   RotateCcw,
@@ -23,7 +21,7 @@ import { getEffectiveAgendaStatus } from '../../lib/rankingEngine';
 export type NavTab = 'calendar' | 'admin' | 'members';
 
 interface NavbarProps {
-  activeToken: string; // 'ALL' or specific community token
+  activeToken: string;
   room: Room | null;
   allRooms: Room[];
   activeUser: Member | null;
@@ -95,101 +93,32 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b border-slate-300/80 transition-all">
-      <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        {/* Left: Bold "Janjian" text brand (matching Figma) */}
-        <div className="flex items-center gap-3 shrink-0">
+    <header className="sticky top-0 z-40 w-full bg-[#e9f3ff]/90 backdrop-blur-md">
+      <div className="w-full px-4 sm:px-7 h-[72px] flex items-center justify-between gap-4">
+        {/* Left: Bold "Janjian" (Figma 33:4) */}
+        <button
+          type="button"
+          onClick={() => onSelectTab('calendar')}
+          className="font-extrabold text-[28px] tracking-[-1.1px] leading-none text-[#0f172a] hover:text-blue-600 transition select-none shrink-0"
+        >
+          Janjian
+        </button>
+
+        {/* Center: Rounded-full Segmented Pill Nav (Figma 33:5) */}
+        <nav className="hidden md:flex items-center gap-[6px] bg-[#94a3b8]/20 p-[6px] rounded-full">
           <button
             type="button"
             onClick={() => onSelectTab('calendar')}
-            className="font-extrabold text-2xl sm:text-3xl tracking-[-0.04em] text-black hover:text-blue-600 transition select-none"
-          >
-            Janjian
-          </button>
-
-          {/* Compact Community Dropdown (always visible, including on mobile) */}
-          <div className="relative md:hidden" ref={communitiesRef}>
-            <button
-              type="button"
-              onClick={() => {
-                setCommunitiesOpen(!communitiesOpen);
-                setProfileOpen(false);
-              }}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700"
-            >
-              <span className="truncate max-w-[115px]">
-                {isAllMode ? 'All' : room ? room.name : 'Community'}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            </button>
-
-            {communitiesOpen && (
-              <div className="absolute left-0 top-full mt-1.5 w-68 bg-white border border-slate-200 rounded-xl shadow-xl p-2 z-50 animate-in fade-in slide-in-from-top-1">
-                <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    Communities ({allRooms.length})
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSelectRoom('ALL');
-                    setCommunitiesOpen(false);
-                  }}
-                  className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between transition mb-1 ${
-                    isAllMode ? 'bg-indigo-50 text-indigo-700 font-bold' : 'hover:bg-slate-50 text-slate-700'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <Layers className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>All Communities</span>
-                  </span>
-                  {isAllMode && <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600" />}
-                </button>
-                <div className="space-y-1 max-h-48 overflow-y-auto">
-                  {allRooms.map((r) => {
-                    const isCurrent = !isAllMode && room?.token.toUpperCase() === r.token.toUpperCase();
-                    return (
-                      <button
-                        key={r.token}
-                        type="button"
-                        onClick={() => {
-                          onSelectRoom(r.token);
-                          setCommunitiesOpen(false);
-                        }}
-                        className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between transition ${
-                          isCurrent ? 'bg-blue-50 text-blue-700 font-bold' : 'hover:bg-slate-50 text-slate-700'
-                        }`}
-                      >
-                        <div className="min-w-0 pr-2">
-                          <p className="truncate font-semibold">{r.name}</p>
-                          <p className="text-[10px] font-mono text-slate-400">{r.token}</p>
-                        </div>
-                        {isCurrent && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Center: Clean Figma-style Navigation (Home / Communities dropdown / Admin / Members) */}
-        <nav className="hidden md:flex items-center gap-6">
-          <button
-            type="button"
-            onClick={() => onSelectTab('calendar')}
-            className={`text-sm font-semibold tracking-tight transition relative py-1 ${
+            className={`px-[18px] py-[7px] rounded-full text-[14px] font-semibold transition ${
               currentTab === 'calendar'
-                ? 'text-black after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-black after:rounded-full'
-                : 'text-slate-500 hover:text-black'
+                ? 'bg-white text-[#0f172a] shadow-[0_1px_3px_0_rgba(15,23,41,0.06)]'
+                : 'text-[#475569] hover:text-[#0f172a]'
             }`}
           >
             Home
           </button>
 
-          {/* Communities Dropdown right in the center nav (matching Figma "Rooms") */}
+          {/* Communities Dropdown inside Center Pill */}
           <div className="relative" ref={communitiesRef}>
             <button
               type="button"
@@ -197,19 +126,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                 setCommunitiesOpen(!communitiesOpen);
                 setProfileOpen(false);
               }}
-              className={`text-sm font-semibold tracking-tight flex items-center gap-1.5 py-1 transition ${
-                communitiesOpen ? 'text-blue-600' : 'text-slate-600 hover:text-black'
+              className={`px-[18px] py-[7px] rounded-full text-[14px] font-semibold transition ${
+                communitiesOpen
+                  ? 'bg-white text-[#0f172a] shadow-[0_1px_3px_0_rgba(15,23,41,0.06)]'
+                  : 'text-[#475569] hover:text-[#0f172a]'
               }`}
             >
-              <span>Communities</span>
-              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">
-                {isAllMode ? 'All' : room?.token || '—'}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              Communities
             </button>
 
             {communitiesOpen && (
-              <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-72 bg-white border border-slate-200 rounded-xl shadow-xl p-2 z-50 animate-in fade-in slide-in-from-top-1">
+              <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2.5 w-72 bg-white border border-[#e2e8f0] rounded-2xl shadow-xl p-2 z-50 animate-in fade-in slide-in-from-top-1">
                 <div className="px-2.5 py-1.5 border-b border-slate-100 mb-1 flex items-center justify-between">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                     Communities Anda ({allRooms.length})
@@ -222,20 +149,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onSelectRoom('ALL');
                     setCommunitiesOpen(false);
                   }}
-                  className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between transition mb-1 ${
+                  className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center justify-between transition mb-1 ${
                     isAllMode
-                      ? 'bg-indigo-50 text-indigo-700 font-bold'
+                      ? 'bg-[#e9f3ff] text-blue-700 font-bold'
                       : 'hover:bg-slate-50 text-slate-700'
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0 pr-2">
-                    <Layers className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                    <Layers className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                     <div className="min-w-0">
                       <p className="truncate font-semibold">All Communities</p>
                       <p className="text-[10px] text-slate-400">Lihat semua agenda gabungan</p>
                     </div>
                   </div>
-                  {isAllMode && <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />}
+                  {isAllMode && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
                 </button>
 
                 <div className="border-t border-slate-100 my-1" />
@@ -252,9 +179,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                           onSelectRoom(r.token);
                           setCommunitiesOpen(false);
                         }}
-                        className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between transition ${
+                        className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center justify-between transition ${
                           isCurrent
-                            ? 'bg-blue-50 text-blue-700 font-bold'
+                            ? 'bg-[#e9f3ff] text-blue-700 font-bold'
                             : 'hover:bg-slate-50 text-slate-700'
                         }`}
                       >
@@ -278,7 +205,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       setCommunitiesOpen(false);
                       onOpenCreateModal();
                     }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-blue-600 hover:bg-blue-50 flex items-center gap-2 transition"
+                    className="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold text-blue-600 hover:bg-blue-50 flex items-center gap-2 transition"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Buat Community Baru</span>
@@ -290,7 +217,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       setCommunitiesOpen(false);
                       onOpenJoinModal();
                     }}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition"
+                    className="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition"
                   >
                     <KeyRound className="w-3.5 h-3.5 text-slate-400" />
                     <span>Gabung Community (Token)</span>
@@ -304,66 +231,24 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={() => onSelectTab('admin')}
-              className={`text-sm font-semibold tracking-tight transition relative py-1 flex items-center gap-1.5 ${
+              className={`px-[16px] py-[7px] rounded-full text-[14px] font-semibold transition flex items-center gap-1.5 ${
                 currentTab === 'admin'
-                  ? 'text-black after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-black after:rounded-full'
-                  : 'text-slate-500 hover:text-black'
+                  ? 'bg-white text-[#0f172a] shadow-[0_1px_3px_0_rgba(15,23,41,0.06)]'
+                  : 'text-[#475569] hover:text-[#0f172a]'
               }`}
             >
-              <span>Persetujuan</span>
+              <span>Admin</span>
               {activeVotingCount > 0 && (
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-blue-600 text-white">
                   {activeVotingCount}
                 </span>
               )}
             </button>
           )}
-
-          {!isAllMode && room && (
-            <button
-              type="button"
-              onClick={() => onSelectTab('members')}
-              className={`text-sm font-semibold tracking-tight transition relative py-1 ${
-                currentTab === 'members'
-                  ? 'text-black after:content-[""] after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-black after:rounded-full'
-                  : 'text-slate-500 hover:text-black'
-              }`}
-            >
-              Anggota
-            </button>
-          )}
         </nav>
 
-        {/* Right: Utilities + Profile (Name + Circular Avatar matching Figma) + Mobile Hamburger */}
-        <div className="flex items-center gap-2.5 shrink-0">
-          <div className="hidden lg:flex items-center gap-1.5">
-            {!isAllMode && room && (
-              <button
-                type="button"
-                onClick={handleCopyShareLink}
-                className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition"
-                title="Salin Tautan Community"
-              >
-                {copied ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                ) : (
-                  <Share2 className="w-3.5 h-3.5 text-slate-500" />
-                )}
-                <span>{copied ? 'Tersalin' : 'Bagikan'}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onResetDemo}
-              title="Reset data demo"
-              className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          {/* Profile Dropdown (Name on left + Circular Avatar on right — matching Figma!) */}
+        {/* Right: White Profile Pill (Figma 33:10) + Mobile Hamburger */}
+        <div className="flex items-center gap-2 shrink-0">
           {activeUser && (
             <div className="relative" ref={profileRef}>
               <button
@@ -372,24 +257,24 @@ export const Navbar: React.FC<NavbarProps> = ({
                   setProfileOpen(!profileOpen);
                   setCommunitiesOpen(false);
                 }}
-                className="flex items-center gap-2.5 pl-2.5 pr-1 py-1 rounded-full hover:bg-slate-100 transition"
+                className="bg-white border border-[#e2e8f0] hover:border-slate-300 rounded-full pl-[14px] pr-[6px] py-[4px] flex items-center gap-[12px] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] transition"
               >
-                <span className="text-sm font-semibold text-black tracking-tight hidden sm:inline">
+                <span className="text-[14px] font-semibold text-[#0f172a] hidden sm:inline">
                   {activeUser.name.split(' ')[0]}
                 </span>
                 <div
-                  className={`w-9 h-9 rounded-full ${
-                    activeUser.avatarColor || 'bg-slate-300'
-                  } text-white text-sm flex items-center justify-center font-bold shrink-0 shadow-xs`}
+                  className={`w-[38px] h-[38px] rounded-full ${
+                    activeUser.avatarColor || 'bg-[#2563eb]'
+                  } text-white text-[14px] flex items-center justify-center font-bold shrink-0`}
                 >
                   {activeUser.name.charAt(0)}
                 </div>
               </button>
 
               {profileOpen && (
-                <div className="absolute right-0 top-full mt-2 w-60 bg-white border border-slate-200 rounded-xl shadow-xl p-2 z-50 animate-in fade-in slide-in-from-top-1">
+                <div className="absolute right-0 top-full mt-2 w-64 bg-white border border-[#e2e8f0] rounded-2xl shadow-xl p-2 z-50 animate-in fade-in slide-in-from-top-1">
                   <div className="px-2.5 py-2 border-b border-slate-100 mb-1.5">
-                    <p className="text-xs font-bold text-slate-900 truncate">{activeUser.name}</p>
+                    <p className="text-xs font-bold text-[#0f172a] truncate">{activeUser.name}</p>
                     <p className="text-[10px] text-slate-400">
                       {activeUser.role === 'admin' ? 'Host Admin Community' : 'Anggota Community'}
                     </p>
@@ -407,17 +292,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                           onSelectUser(member);
                           setProfileOpen(false);
                         }}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between transition ${
+                        className={`w-full text-left px-2.5 py-1.5 rounded-xl text-xs flex items-center justify-between transition ${
                           activeUser.id === member.id
-                            ? 'bg-blue-50 text-blue-700 font-bold'
+                            ? 'bg-[#e9f3ff] text-blue-700 font-bold'
                             : 'hover:bg-slate-50 text-slate-700'
                         }`}
                       >
                         <div className="flex items-center gap-2 truncate">
                           <div
-                            className={`w-4 h-4 rounded-full ${
+                            className={`w-5 h-5 rounded-full ${
                               member.avatarColor || 'bg-slate-400'
-                            } text-white text-[9px] flex items-center justify-center font-bold`}
+                            } text-white text-[10px] flex items-center justify-center font-bold`}
                           >
                             {member.name.charAt(0)}
                           </div>
@@ -429,17 +314,45 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </button>
                     ))}
                   </div>
+
+                  <div className="border-t border-slate-100 mt-2 pt-1.5 space-y-1">
+                    {!isAllMode && room && (
+                      <button
+                        type="button"
+                        onClick={handleCopyShareLink}
+                        className="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                      >
+                        {copied ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5 text-slate-400" />
+                        )}
+                        <span>{copied ? 'Tautan Tersalin!' : 'Salin Tautan Community'}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        onResetDemo();
+                      }}
+                      className="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-50 flex items-center gap-2"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Reset Data Demo</span>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
           )}
 
-          {/* Mobile Hamburger Button */}
+          {/* Mobile Hamburger */}
           <div className="md:hidden">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 transition"
+              className="p-2.5 rounded-full bg-white border border-[#e2e8f0] text-slate-700 hover:bg-slate-50 transition"
               aria-label="Menu"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -461,8 +374,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onSelectTab('calendar');
                 setMobileMenuOpen(false);
               }}
-              className={`w-full text-left py-2 px-3 rounded-lg text-xs font-bold flex items-center gap-2 ${
-                currentTab === 'calendar' ? 'bg-blue-50 text-blue-700' : 'text-slate-700 hover:bg-slate-50'
+              className={`w-full text-left py-2 px-3 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                currentTab === 'calendar' ? 'bg-[#e9f3ff] text-blue-700' : 'text-slate-700 hover:bg-slate-50'
               }`}
             >
               <Calendar className="w-4 h-4" />
@@ -476,14 +389,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onSelectTab('admin');
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full text-left py-2 px-3 rounded-lg text-xs font-bold flex items-center gap-2 ${
-                  currentTab === 'admin' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-50'
+                className={`w-full text-left py-2 px-3 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                  currentTab === 'admin' ? 'bg-[#e9f3ff] text-blue-700' : 'text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>Persetujuan Admin</span>
                 {activeVotingCount > 0 && (
-                  <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700">
+                  <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full bg-blue-600 text-white">
                     {activeVotingCount}
                   </span>
                 )}
@@ -497,8 +410,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onSelectTab('members');
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full text-left py-2 px-3 rounded-lg text-xs font-bold flex items-center gap-2 ${
-                  currentTab === 'members' ? 'bg-slate-100 text-slate-900' : 'text-slate-700 hover:bg-slate-50'
+                className={`w-full text-left py-2 px-3 rounded-xl text-xs font-bold flex items-center gap-2 ${
+                  currentTab === 'members' ? 'bg-[#e9f3ff] text-blue-700' : 'text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 <Users className="w-4 h-4" />
@@ -507,25 +420,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
 
-          {!isAllMode && room && (
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
-              <div>
-                <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                  Token Community
-                </p>
-                <p className="font-mono text-sm font-extrabold text-slate-900">{room.token}</p>
-              </div>
-              <button
-                type="button"
-                onClick={handleCopyShareLink}
-                className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-bold flex items-center gap-1"
-              >
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? 'Tersalin' : 'Salin'}</span>
-              </button>
-            </div>
-          )}
-
           <div className="border-t border-slate-100 pt-2 space-y-1">
             <button
               type="button"
@@ -533,9 +427,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 setMobileMenuOpen(false);
                 onOpenCreateModal();
               }}
-              className="w-full text-left py-2 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"
+              className="w-full text-left py-2 px-3 text-xs font-semibold text-blue-600 hover:bg-blue-50 rounded-xl flex items-center gap-2"
             >
-              <Plus className="w-4 h-4 text-blue-600" />
+              <Plus className="w-4 h-4" />
               <span>Buat Community Baru</span>
             </button>
 
@@ -545,22 +439,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 setMobileMenuOpen(false);
                 onOpenJoinModal();
               }}
-              className="w-full text-left py-2 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"
+              className="w-full text-left py-2 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 rounded-xl flex items-center gap-2"
             >
-              <KeyRound className="w-4 h-4 text-indigo-600" />
+              <KeyRound className="w-4 h-4 text-slate-400" />
               <span>Gabung Community (Token)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onResetDemo();
-              }}
-              className="w-full text-left py-2 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"
-            >
-              <RotateCcw className="w-4 h-4 text-slate-400" />
-              <span>Reset Data Demo</span>
             </button>
           </div>
         </div>

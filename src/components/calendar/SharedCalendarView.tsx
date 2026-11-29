@@ -1,19 +1,16 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import {
-  Users,
-  CircleArrowLeft,
-  CircleArrowRight,
+  ChevronLeft,
+  ChevronRight,
   ChevronDown,
   ChevronUp,
   CheckCircle2,
   HelpCircle,
   XCircle,
-  Calendar as CalendarIcon,
   Download,
   ExternalLink,
   ShieldCheck,
-  Star,
   Plus,
   Save,
   Check,
@@ -29,9 +26,10 @@ import {
   CalendarClock,
   RotateCcw,
   Copy,
-  Archive,
   History,
   MapPin,
+  Layers,
+  KeyRound,
 } from 'lucide-react';
 import type {
   Room,
@@ -57,7 +55,6 @@ import {
   hexToRgba,
   UNCATEGORIZED_ID,
   UNCATEGORIZED_LABEL,
-  UNCATEGORIZED_COLOR,
 } from '../../lib/categoryColors';
 import { storageService } from '../../services/storageService';
 import {
@@ -90,7 +87,17 @@ interface SharedCalendarViewProps {
   activeUser: Member | null;
   /** Filter prop controlling which view this single calendar component renders */
   calendarMode: CalendarTabMode;
+  tabSummary?: {
+    voting: number;
+    archiveTotal: number;
+    terjadwal: number;
+    terlaksana: number;
+    cancelled: number;
+  };
   onChangeCalendarMode?: (mode: CalendarTabMode) => void;
+  onSelectRoom?: (token: string) => void;
+  onOpenCreateModal?: () => void;
+  onOpenJoinModal?: () => void;
 }
 
 export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
@@ -99,16 +106,30 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
   allRooms,
   activeUser,
   calendarMode,
+  tabSummary,
   onChangeCalendarMode,
+  onSelectRoom,
+  onOpenCreateModal,
+  onOpenJoinModal,
 }) => {
   const todayStr = getLocalDateString();
 
-  // Live clock for Figma "Time" card (HH : MM)
+  // Live clock & formatted today date for Figma "TIME" card
   const [liveTime, setLiveTime] = useState<string>(() => {
     const d = new Date();
     return `${String(d.getHours()).padStart(2, '0')} : ${String(d.getMinutes()).padStart(2, '0')}`;
   });
+  const [liveDateLabel] = useState<string>(() =>
+    new Intl.DateTimeFormat('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(new Date())
+  );
   const [tokenCopied, setTokenCopied] = useState(false);
+  const [leftCommDropdownOpen, setLeftCommDropdownOpen] = useState(false);
+  const [rightPanelView, setRightPanelView] = useState<'fixed' | 'detail'>('fixed');
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -692,305 +713,218 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
       )}
 
       {/* ========================================================= */}
-      {/* CATEGORY FILTER CHIPS BAR (Above Calendar)                */}
+      {/* FIGMA 33:2 — 3-COLUMN FLOATING WHITE CARDS ON #e9f3ff     */}
       {/* ========================================================= */}
-      <div className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-xs px-4 py-3 flex flex-col gap-2.5">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1 mr-1">
-              <Tag className="w-3.5 h-3.5" />
-              <span>Kategori:</span>
-            </span>
-
-            {/* Chip: Semua */}
+      <div className="w-full flex flex-col lg:flex-row gap-[18px] items-stretch">
+        {/* ========================================================= */}
+        {/* PANEL 1: LEFT SIDEBAR (264px — Circle ⌄ | MEMBERS | TOKEN)*/}
+        {/* ========================================================= */}
+        <div className="w-full lg:w-[264px] shrink-0 flex flex-col gap-[14px]">
+          {/* Card 1: Community Name Dropdown (Figma 33:16) */}
+          <div className="relative">
             <button
               type="button"
-              onClick={() => setSelectedCategoryKey('ALL')}
-              className={`px-2.5 py-1 rounded-full text-xs font-bold border transition flex items-center gap-1.5 ${
-                selectedCategoryKey === 'ALL'
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
-                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-              }`}
+              onClick={() => setLeftCommDropdownOpen(!leftCommDropdownOpen)}
+              className="w-full bg-white rounded-[18px] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] px-[20px] py-[22px] flex items-center justify-between gap-2 text-left hover:shadow-md transition"
             >
-              <span>Semua</span>
-              <span
-                className={`text-[10px] px-1.5 py-0.5 rounded-full ${
-                  selectedCategoryKey === 'ALL'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-slate-200/80 text-slate-600'
+              <div className="min-w-0">
+                <h1 className="text-[22px] font-extrabold text-[#0f172a] tracking-[-0.6px] leading-tight truncate">
+                  {isAllMode ? 'All Communities' : room?.name || 'Circle 1'}
+                </h1>
+                <p className="text-[12px] font-medium text-[#94a3b8] mt-1 truncate">
+                  {isAllMode
+                    ? `${allRooms.length} communities • Combined`
+                    : `${panelMembers.length} members • ${
+                        calendarMode === 'voting' ? 'Active Voting' : 'Archive'
+                      }`}
+                </p>
+              </div>
+              <ChevronDown
+                className={`w-6 h-6 text-[#0f172a] shrink-0 transition-transform ${
+                  leftCommDropdownOpen ? 'rotate-180' : ''
                 }`}
-              >
-                {modeEntries.length}
-              </span>
+              />
             </button>
 
-            {/* Chips: Room Categories */}
-            {categoryChips.chips.map((chip) => {
-              const isSelected = selectedCategoryKey === chip.key;
-              return (
+            {leftCommDropdownOpen && (
+              <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-[#e2e8f0] rounded-2xl shadow-xl p-2 z-40 animate-in fade-in slide-in-from-top-1">
                 <button
-                  key={chip.key}
                   type="button"
-                  onClick={() => setSelectedCategoryKey(chip.key)}
-                  className="px-2.5 py-1 rounded-full text-xs font-bold border transition flex items-center gap-1.5"
-                  style={
-                    isSelected
-                      ? {
-                          backgroundColor: chip.color,
-                          borderColor: chip.color,
-                          color: '#ffffff',
-                        }
-                      : {
-                          backgroundColor: hexToRgba(chip.color, 0.08),
-                          borderColor: hexToRgba(chip.color, 0.28),
-                          color: chip.color,
-                        }
-                  }
-                >
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: isSelected ? '#ffffff' : chip.color }}
-                  />
-                  <span>{chip.name}</span>
-                  <span
-                    className="text-[10px] px-1.5 rounded-full"
-                    style={{
-                      backgroundColor: isSelected
-                        ? 'rgba(255,255,255,0.22)'
-                        : hexToRgba(chip.color, 0.14),
-                    }}
-                  >
-                    {chip.count}
-                  </span>
-                </button>
-              );
-            })}
-
-            {/* Chip: Lainnya (Uncategorized) */}
-            {(categoryChips.uncategorizedCount > 0 ||
-              selectedCategoryKey === UNCATEGORIZED_ID) && (
-              <button
-                type="button"
-                onClick={() => setSelectedCategoryKey(UNCATEGORIZED_ID)}
-                className={`px-2.5 py-1 rounded-full text-xs font-bold border transition flex items-center gap-1.5 ${
-                  selectedCategoryKey === UNCATEGORIZED_ID
-                    ? 'bg-slate-600 text-white border-slate-600'
-                    : 'bg-slate-100/80 text-slate-600 border-slate-200 hover:bg-slate-200/70'
-                }`}
-              >
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{
-                    backgroundColor:
-                      selectedCategoryKey === UNCATEGORIZED_ID ? '#ffffff' : UNCATEGORIZED_COLOR,
+                  onClick={() => {
+                    onSelectRoom?.('ALL');
+                    setLeftCommDropdownOpen(false);
                   }}
-                />
-                <span>{UNCATEGORIZED_LABEL}</span>
-                <span
-                  className={`text-[10px] px-1.5 rounded-full ${
-                    selectedCategoryKey === UNCATEGORIZED_ID
-                      ? 'bg-white/20 text-white'
-                      : 'bg-slate-200 text-slate-600'
+                  className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center justify-between transition mb-1 ${
+                    isAllMode
+                      ? 'bg-[#e9f3ff] text-blue-700 font-bold'
+                      : 'hover:bg-slate-50 text-slate-700'
                   }`}
                 >
-                  {categoryChips.uncategorizedCount}
-                </span>
-              </button>
+                  <span className="flex items-center gap-2">
+                    <Layers className="w-3.5 h-3.5 text-blue-600" />
+                    <span>All Communities</span>
+                  </span>
+                  {isAllMode && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />}
+                </button>
+                <div className="border-t border-slate-100 my-1" />
+                <div className="space-y-1 max-h-52 overflow-y-auto">
+                  {allRooms.map((r) => {
+                    const isCurr = !isAllMode && room?.token.toUpperCase() === r.token.toUpperCase();
+                    return (
+                      <button
+                        key={r.token}
+                        type="button"
+                        onClick={() => {
+                          onSelectRoom?.(r.token);
+                          setLeftCommDropdownOpen(false);
+                        }}
+                        className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center justify-between transition ${
+                          isCurr
+                            ? 'bg-[#e9f3ff] text-blue-700 font-bold'
+                            : 'hover:bg-slate-50 text-slate-700'
+                        }`}
+                      >
+                        <div className="min-w-0 pr-2">
+                          <p className="truncate font-semibold">{r.name}</p>
+                          <p className="text-[10px] font-mono text-slate-400">{r.token}</p>
+                        </div>
+                        {isCurr && <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="border-t border-slate-100 mt-1.5 pt-1.5 space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLeftCommDropdownOpen(false);
+                      onOpenCreateModal?.();
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold text-blue-600 hover:bg-blue-50 flex items-center gap-2"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Buat Community Baru</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLeftCommDropdownOpen(false);
+                      onOpenJoinModal?.();
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                  >
+                    <KeyRound className="w-3.5 h-3.5 text-slate-400" />
+                    <span>Gabung (Token)</span>
+                  </button>
+                </div>
+              </div>
             )}
           </div>
 
-          {/* Admin-only: Manage Categories Button */}
-          {isCurrentRoomAdmin && room && (
-            <button
-              type="button"
-              onClick={() => setIsCategoryModalOpen(true)}
-              className="px-2.5 py-1 rounded-lg border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold flex items-center gap-1 transition shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Kelola Kategori</span>
-            </button>
-          )}
-        </div>
-
-        {/* Archive Sub-Filter Bar (only when viewing Arsip) */}
-        {calendarMode === 'archive' && (
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1 mr-1">
-                <Archive className="w-3.5 h-3.5" />
-                <span>Status Arsip:</span>
-              </span>
-
-              {(
-                [
-                  { id: 'all', label: 'Semua Arsip', count: archiveCounts.all, activeCls: 'bg-slate-800 text-white border-slate-800' },
-                  { id: 'terjadwal', label: 'Terjadwal', count: archiveCounts.terjadwal, activeCls: 'bg-emerald-600 text-white border-emerald-600' },
-                  { id: 'terlaksana', label: 'Terlaksana', count: archiveCounts.terlaksana, activeCls: 'bg-teal-600 text-white border-teal-600' },
-                  { id: 'cancelled', label: 'Dibatalkan', count: archiveCounts.cancelled, activeCls: 'bg-rose-600 text-white border-rose-600' },
-                ] as const
-              ).map((pill) => {
-                const isActive = archiveSubFilter === pill.id;
-                return (
-                  <button
-                    key={pill.id}
-                    type="button"
-                    onClick={() => setArchiveSubFilter(pill.id)}
-                    className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold border transition flex items-center gap-1.5 ${
-                      isActive
-                        ? pill.activeCls
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>{pill.label}</span>
-                    <span
-                      className={`text-[10px] px-1 rounded ${
-                        isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {pill.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <span className="text-[11px] text-slate-400">
-              Terjadwal &amp; Terlaksana dibedakan otomatis berdasarkan tanggal hari ini
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Dynamic Full-Width 3-Panel Layout: MEMBER | CALENDAR | DETAIL */}
-      <div className="w-full flex flex-col lg:flex-row gap-5 items-start">
-        {/* ========================================================= */}
-        {/* PANEL 1: LEFT SIDEBAR (Figma: Name -> Members -> Token)   */}
-        {/* ========================================================= */}
-        <div className="w-full lg:w-64 xl:w-72 shrink-0 flex flex-col gap-3">
-          {/* Top Card: Community Name (matching Figma "Circle 1" box) */}
-          <div className="bg-white rounded-2xl border border-slate-300/90 shadow-xs px-4 py-5 text-center">
-            <h2 className="text-lg font-extrabold text-black tracking-tight truncate">
-              {isAllMode ? 'All Communities' : room?.name || 'Community'}
+          {/* Card 2: MEMBERS (Figma 33:19) */}
+          <div className="bg-white rounded-[18px] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] px-[16px] py-[20px] flex flex-col gap-[14px] flex-1">
+            <h2 className="text-[12px] font-bold text-[#94a3b8] tracking-[0.8px] uppercase text-center">
+              MEMBERS
             </h2>
-            <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-              {isAllMode
-                ? `${allRooms.length} Communities tergabung`
-                : `${panelMembers.length} Anggota`}
-            </p>
-          </div>
 
-          {/* Middle Card: Members */}
-          <div className="bg-white rounded-2xl border border-slate-300/90 shadow-xs p-4 space-y-3">
-            <div className="border-b border-slate-100 pb-2.5 text-center">
-              <h3 className="text-sm font-extrabold text-black tracking-tight flex items-center justify-center gap-1.5">
-                <Users className="w-4 h-4 text-slate-700" />
-                <span>Members</span>
-              </h3>
-            </div>
-
-            <div className="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
+            <div className="space-y-[10px] max-h-[460px] overflow-y-auto pr-0.5">
               {panelMembers.map((member) => {
                 const mVote = activeAgendaEntry
                   ? activeVotes.find((v) => v.memberId === member.id)
                   : null;
                 const isCurrentUser = activeUser?.id === member.id;
 
+                let dotColor = 'bg-[#22c55e]';
+                let dotTitle = 'Active';
+                if (activeAgendaEntry) {
+                  if (mVote?.status === 'available') {
+                    dotColor = 'bg-[#22c55e]';
+                    dotTitle = 'Bisa Hadir';
+                  } else if (mVote?.status === 'tentative') {
+                    dotColor = 'bg-[#facc15]';
+                    dotTitle = 'Ragu';
+                  } else if (mVote?.status === 'unavailable') {
+                    dotColor = 'bg-[#ef4444]';
+                    dotTitle = 'Tidak Bisa';
+                  } else {
+                    dotColor = 'bg-[#cbd5e1]';
+                    dotTitle = 'Belum Voting';
+                  }
+                }
+
+                const roleLabel =
+                  member.role === 'admin' && member.isMustAttend
+                    ? 'Admin • Must-Attend'
+                    : member.role === 'admin'
+                    ? 'Admin'
+                    : member.isMustAttend
+                    ? 'Must-Attend'
+                    : 'Member';
+
                 return (
                   <div
                     key={member.id}
-                    className={`p-2 rounded-xl border transition flex items-center justify-between gap-2 ${
+                    className={`rounded-[12px] pl-[10px] pr-[12px] py-[8px] flex items-center justify-between gap-2 transition ${
                       isCurrentUser
-                        ? 'bg-blue-50/70 border-blue-200'
-                        : 'bg-slate-50/50 border-slate-200/70 hover:bg-slate-50'
+                        ? 'bg-[#e9f3ff]/70 ring-1 ring-blue-200'
+                        : 'bg-[#f8fafc] hover:bg-slate-100/80'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-center gap-[12px] min-w-0">
                       <div
-                        className={`w-9 h-9 rounded-full ${
-                          member.avatarColor || 'bg-slate-300'
-                        } text-white text-xs flex items-center justify-center font-bold shrink-0 shadow-2xs`}
+                        className={`w-[38px] h-[38px] rounded-full ${
+                          member.avatarColor || 'bg-[#2563eb]'
+                        } text-white text-[14px] flex items-center justify-center font-bold shrink-0`}
                       >
                         {member.name.charAt(0)}
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 truncate flex items-center gap-1">
-                          <span className="truncate">{member.name.split(' ')[0]}</span>
-                          {member.isMustAttend && (
-                            <span title="Anggota Wajib">
-                              <Star className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0" />
-                            </span>
-                          )}
+                        <p className="text-[14px] font-semibold text-[#0f172a] truncate leading-tight">
+                          {member.name.split(' ')[0]}
                         </p>
-                        <p className="text-[10px] text-slate-400 truncate">
-                          {member.role === 'admin' ? 'Admin' : 'Member'}
-                          {isCurrentUser && (
-                            <span className="text-blue-600 font-semibold ml-1">(Anda)</span>
-                          )}
+                        <p className="text-[11px] font-normal text-[#94a3b8] truncate mt-0.5">
+                          {roleLabel}
                         </p>
                       </div>
                     </div>
 
-                    <div className="shrink-0 text-right">
-                      {activeAgendaEntry ? (
-                        mVote?.status === 'available' ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                            <CheckCircle2 className="w-3 h-3" />
-                            <span>Bisa</span>
-                          </span>
-                        ) : mVote?.status === 'tentative' ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
-                            <HelpCircle className="w-3 h-3" />
-                            <span>Ragu</span>
-                          </span>
-                        ) : mVote?.status === 'unavailable' ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full">
-                            <XCircle className="w-3 h-3" />
-                            <span>Tidak</span>
-                          </span>
-                        ) : (
-                          <span className="text-[10px] text-slate-400 italic">Belum</span>
-                        )
-                      ) : (
-                        <span className="text-[10px] text-slate-300">-</span>
-                      )}
-                    </div>
+                    <span
+                      title={dotTitle}
+                      className={`w-[8px] h-[8px] rounded-full shrink-0 ${dotColor}`}
+                    />
                   </div>
                 );
               })}
             </div>
           </div>
 
-          {/* Bottom Card: Stacked Token Box (matching Figma "Token" / "237187") */}
+          {/* Card 3: TOKEN (Figma 33:53) */}
           {!isAllMode && room && (
-            <div className="bg-white rounded-2xl border border-slate-300/90 shadow-xs overflow-hidden">
-              <div className="py-3 px-4 border-b border-slate-200 text-center bg-slate-50/60">
-                <span className="text-sm font-bold text-black tracking-tight">Token</span>
+            <div className="bg-white rounded-[18px] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] overflow-hidden shrink-0">
+              <div className="bg-[#f8fafc] border-b border-[#e2e8f0] py-[12px] text-center">
+                <span className="text-[12px] font-bold text-[#475569] tracking-[0.8px] uppercase">
+                  TOKEN
+                </span>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   navigator.clipboard.writeText(room.token);
                   setTokenCopied(true);
-                  setTimeout(() => setTokenCopied(false), 2000);
+                  setTimeout(() => setTokenCopied(false), 1800);
                 }}
                 title="Klik untuk menyalin token"
-                className="w-full py-5 px-4 flex flex-col items-center justify-center gap-1 hover:bg-slate-50 transition group"
+                className="w-full py-[20px] px-4 flex flex-col items-center justify-center gap-[6px] hover:bg-slate-50/70 transition"
               >
-                <span className="font-mono text-xl font-extrabold text-black tracking-wider">
+                <span className="font-extrabold text-[24px] tracking-[2px] text-[#0f172a] leading-none">
                   {room.token}
                 </span>
-                <span className="text-[10px] font-semibold text-slate-400 group-hover:text-blue-600 flex items-center gap-1 transition">
-                  {tokenCopied ? (
-                    <>
-                      <Check className="w-3 h-3 text-emerald-600" />
-                      <span className="text-emerald-600">Tersalin!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3" />
-                      <span>Klik untuk salin</span>
-                    </>
-                  )}
+                <span
+                  className={`text-[11px] font-semibold ${
+                    tokenCopied ? 'text-emerald-600' : 'text-[#94a3b8]'
+                  }`}
+                >
+                  {tokenCopied ? 'Copied to clipboard!' : 'Click to copy'}
                 </span>
               </button>
             </div>
@@ -998,60 +932,185 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
         </div>
 
         {/* ========================================================= */}
-        {/* PANEL 2: CALENDAR (Figma: Centered <- MONTH -> + Tiles)   */}
+        {/* PANEL 2: CENTER CALENDAR (Figma 33:59)                    */}
         {/* ========================================================= */}
-        <div className="w-full lg:flex-1 min-w-0 bg-white rounded-2xl border border-slate-300/90 shadow-xs p-4 sm:p-5 space-y-4">
-          {/* Centered Month Header matching Figma (<- MONTH ->) */}
-          <div className="border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between gap-2 bg-slate-50/40">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 hidden sm:inline">
-              {calendarMode === 'voting' ? 'Voting' : 'Arsip'}
-            </span>
+        <div className="w-full lg:flex-1 min-w-0 bg-white rounded-[18px] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] px-4 sm:px-[24px] py-[20px] flex flex-col gap-[16px]">
+          {/* Month Bar: Full-width justify-between (Figma 33:60) */}
+          <div className="flex items-center justify-between w-full">
+            <button
+              type="button"
+              onClick={prevMonth}
+              className="w-[34px] h-[34px] rounded-full bg-white border border-[#e2e8f0] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] flex items-center justify-center text-[#0f172a] hover:bg-slate-50 transition"
+              title="Bulan sebelumnya"
+            >
+              <ChevronLeft className="w-[18px] h-[18px]" />
+            </button>
 
-            <div className="flex items-center justify-center gap-3 mx-auto">
-              <button
-                type="button"
-                onClick={prevMonth}
-                className="p-1 text-slate-700 hover:text-black hover:scale-105 transition"
-                title="Bulan sebelumnya"
-              >
-                <CircleArrowLeft className="w-6 h-6 stroke-[1.75]" />
-              </button>
-              <h2 className="text-lg sm:text-xl font-bold text-black uppercase tracking-wide min-w-[170px] text-center">
-                {monthName}
-              </h2>
-              <button
-                type="button"
-                onClick={nextMonth}
-                className="p-1 text-slate-700 hover:text-black hover:scale-105 transition"
-                title="Bulan berikutnya"
-              >
-                <CircleArrowRight className="w-6 h-6 stroke-[1.75]" />
-              </button>
-            </div>
+            <h2 className="text-[20px] sm:text-[22px] font-extrabold text-[#0f172a] tracking-[0.8px] uppercase text-center">
+              {monthName}
+            </h2>
 
             <button
               type="button"
-              onClick={jumpToToday}
-              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition shrink-0"
+              onClick={nextMonth}
+              className="w-[34px] h-[34px] rounded-full bg-white border border-[#e2e8f0] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] flex items-center justify-center text-[#0f172a] hover:bg-slate-50 transition"
+              title="Bulan berikutnya"
             >
-              Hari Ini
+              <ChevronRight className="w-[18px] h-[18px]" />
             </button>
           </div>
 
-          {/* Weekday headers */}
-          <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+          {/* Subtle Inline Controls: Mode Switch (Voting/Arsip) + Category Chips + Actions */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {/* Mode Toggle */}
+              {onChangeCalendarMode && (
+                <div className="inline-flex items-center p-0.5 bg-[#f1f5f9] rounded-full border border-[#e2e8f0] mr-1">
+                  <button
+                    type="button"
+                    onClick={() => onChangeCalendarMode('voting')}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
+                      calendarMode === 'voting'
+                        ? 'bg-white text-[#0f172a] shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Voting{tabSummary ? ` (${tabSummary.voting})` : ''}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onChangeCalendarMode('archive')}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
+                      calendarMode === 'archive'
+                        ? 'bg-white text-[#0f172a] shadow-2xs'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    Arsip{tabSummary ? ` (${tabSummary.archiveTotal})` : ''}
+                  </button>
+                </div>
+              )}
+
+              {/* Category Chips */}
+              <button
+                type="button"
+                onClick={() => setSelectedCategoryKey('ALL')}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
+                  selectedCategoryKey === 'ALL'
+                    ? 'bg-[#0f172a] text-white'
+                    : 'bg-[#f1f5f9] text-slate-600 hover:bg-slate-200/70'
+                }`}
+              >
+                Semua
+              </button>
+
+              {categoryChips.chips.map((chip) => {
+                const isSel = selectedCategoryKey === chip.key;
+                return (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    onClick={() => setSelectedCategoryKey(chip.key)}
+                    className="px-2.5 py-1 rounded-full text-[11px] font-bold transition flex items-center gap-1"
+                    style={
+                      isSel
+                        ? { backgroundColor: chip.color, color: '#ffffff' }
+                        : {
+                            backgroundColor: hexToRgba(chip.color, 0.1),
+                            color: chip.color,
+                          }
+                    }
+                  >
+                    <span>{chip.name}</span>
+                  </button>
+                );
+              })}
+
+              {(categoryChips.uncategorizedCount > 0 ||
+                selectedCategoryKey === UNCATEGORIZED_ID) && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategoryKey(UNCATEGORIZED_ID)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
+                    selectedCategoryKey === UNCATEGORIZED_ID
+                      ? 'bg-slate-600 text-white'
+                      : 'bg-[#f1f5f9] text-slate-600 hover:bg-slate-200/70'
+                  }`}
+                >
+                  {UNCATEGORIZED_LABEL}
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={jumpToToday}
+                className="px-2.5 py-1 rounded-full bg-[#f1f5f9] hover:bg-slate-200/70 text-[11px] font-bold text-slate-600 transition"
+              >
+                Hari Ini
+              </button>
+              {isCurrentRoomAdmin && room && (
+                <button
+                  type="button"
+                  onClick={() => setIsCategoryModalOpen(true)}
+                  className="px-2.5 py-1 rounded-full bg-[#f1f5f9] hover:bg-slate-200/70 text-[11px] font-bold text-slate-600 flex items-center gap-1 transition"
+                >
+                  <Tag className="w-3 h-3" />
+                  <span className="hidden sm:inline">Kategori</span>
+                </button>
+              )}
+              {canCreateAgenda && (
+                <button
+                  type="button"
+                  onClick={() => openCreateModal(selectedDateStr)}
+                  className="px-3 py-1 rounded-full bg-[#0088ff] hover:bg-[#0070d6] text-white text-[11px] font-bold flex items-center gap-1 transition"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Agenda</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Archive Sub-Filter pills when in Arsip mode */}
+          {calendarMode === 'archive' && (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {(
+                [
+                  { id: 'all', label: 'Semua', count: archiveCounts.all },
+                  { id: 'terjadwal', label: 'Terjadwal', count: archiveCounts.terjadwal },
+                  { id: 'terlaksana', label: 'Terlaksana', count: archiveCounts.terlaksana },
+                  { id: 'cancelled', label: 'Dibatalkan', count: archiveCounts.cancelled },
+                ] as const
+              ).map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setArchiveSubFilter(pill.id)}
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition ${
+                    archiveSubFilter === pill.id
+                      ? 'bg-[#0f172a] text-white'
+                      : 'bg-[#f8fafc] text-slate-500 border border-[#e2e8f0] hover:bg-slate-100'
+                  }`}
+                >
+                  {pill.label} ({pill.count})
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Weekday Headers */}
+          <div className="grid grid-cols-7 gap-3 text-center text-[11px] font-bold text-[#94a3b8] uppercase tracking-wider">
             {dayHeaders.map((dh, i) => (
               <div key={i}>{dh}</div>
             ))}
           </div>
 
-          {/* Monthly Day Grid — Figma Color-Coded Tiles */}
-          <div className="grid grid-cols-7 gap-2">
+          {/* Monthly Day Grid — EXACT Figma 33:2 Tile Styling */}
+          <div className="grid grid-cols-7 gap-2.5 sm:gap-3 flex-1">
             {Array.from({ length: firstDayIndex }).map((_, i) => (
-              <div
-                key={`empty-${i}`}
-                className="h-22 rounded-xl bg-slate-100/40 border border-slate-100 opacity-30"
-              />
+              <div key={`empty-${i}`} className="min-h-[86px] sm:min-h-[104px]" />
             ))}
 
             {Array.from({ length: daysInMonth }).map((_, dayIndex) => {
@@ -1070,34 +1129,25 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
               const hasVotes =
                 primaryEntry &&
                 (primaryEntry.room.votes[primaryEntry.candidate.id]?.length || 0) > 0;
-              const hasRescheduled = entriesOnDay.some(
-                (e) => Boolean(e.candidate.rescheduledFrom) && e.status !== 'cancelled'
-              );
 
-              // Figma status color mapping:
-              // Blue (#0088ff): Selected
-              // Red (#ff383c): Cancelled
-              // Green (#34c759): Approved (or meets threshold in voting)
-              // Yellow (#ffcc00): Insufficient (below threshold in voting)
-              // Grey (#e2e8f0 / #d9d9d9): Not selected / empty
-              let tileClasses =
-                'bg-[#e5e7eb]/70 hover:bg-[#d9d9d9]/80 border-slate-200/80 text-slate-600';
+              // Figma 33:2 exact tile states:
+              // - Empty/Unselected: bg-[#eef2f6] border-[#e2e8f0] text-[#475569]
+              // - Selected: bg-[#0088ff] border-[#006fd6] text-white
+              // - Active Agenda (Dark Slate #475569):
+              //     Approved: border-[#16a34a] + green pill #22c55e
+              //     Insufficient/Voting: border-[#475569] + yellow pill #facc15 (or green #22c55e if >= minTurnout)
+              //     Cancelled: border-[#dc2626] + red pill #ff383c
+              let tileCls =
+                'bg-[#eef2f6] border-[#e2e8f0] text-[#475569] hover:bg-[#e2e8f0]/80';
               if (isSelected) {
-                tileClasses =
-                  'bg-[#0088ff] border-[#0066cc] text-white shadow-md ring-2 ring-[#0088ff]/35';
+                tileCls = 'bg-[#0088ff] border-[#006fd6] text-white shadow-md';
               } else if (primaryEntry) {
                 if (primaryEntry.status === 'cancelled') {
-                  tileClasses =
-                    'bg-[#ff383c]/15 hover:bg-[#ff383c]/25 border-[#ff383c]/60 text-rose-900';
+                  tileCls = 'bg-[#475569] border-[#dc2626] text-white hover:bg-[#334155]';
                 } else if (primaryEntry.status === 'approved') {
-                  tileClasses =
-                    'bg-[#34c759]/20 hover:bg-[#34c759]/30 border-[#34c759]/70 text-emerald-950';
-                } else if (pct >= minTurnout) {
-                  tileClasses =
-                    'bg-[#34c759]/15 hover:bg-[#34c759]/25 border-[#34c759]/50 text-emerald-950';
+                  tileCls = 'bg-[#475569] border-[#16a34a] text-white hover:bg-[#334155]';
                 } else {
-                  tileClasses =
-                    'bg-[#ffcc00]/25 hover:bg-[#ffcc00]/35 border-[#eab308]/70 text-amber-950';
+                  tileCls = 'bg-[#475569] border-[#475569] text-white hover:bg-[#334155]';
                 }
               }
 
@@ -1108,115 +1158,74 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                   onClick={() => {
                     setSelectedDateStr(dateStr);
                     setSelectedAgendaId(entriesOnDay[0]?.candidate.id || null);
+                    setRightPanelView('detail');
                   }}
-                  style={
-                    primaryEntry && !isSelected
-                      ? {
-                          borderLeftWidth: '3px',
-                          borderLeftColor: primaryEntry.category.color,
-                        }
-                      : undefined
-                  }
-                  className={`h-22 rounded-xl border text-left p-1.5 flex flex-col justify-between transition-all duration-150 relative overflow-hidden ${tileClasses}`}
+                  className={`min-h-[86px] sm:min-h-[104px] rounded-[12px] border p-[10px] text-left flex flex-col justify-between transition-all duration-150 relative overflow-hidden ${tileCls}`}
                 >
-                  {/* Top Row: Day number + Category color dots */}
+                  {/* Top Row: Day Number + Category Dots */}
                   <div className="flex items-start justify-between w-full gap-1">
                     <span
-                      className={`text-xs font-extrabold leading-none ${
+                      className={`text-[15px] sm:text-[16px] font-bold leading-none ${
                         isToday && !isSelected
-                          ? 'px-1.5 py-0.5 rounded-md bg-black text-white text-[10px]'
-                          : isSelected
-                          ? 'text-white'
-                          : primaryEntry
-                          ? 'text-slate-900'
-                          : 'text-slate-500'
+                          ? 'px-1.5 py-0.5 rounded-md bg-[#0f172a] text-white text-[12px]'
+                          : ''
                       }`}
                     >
                       {dayNum}
                     </span>
 
                     {entriesOnDay.length > 0 && (
-                      <div className="flex items-center gap-0.5 flex-wrap justify-end max-w-[60%]">
-                        {entriesOnDay.slice(0, 3).map((e) => (
+                      <div className="flex items-center gap-0.5 flex-wrap justify-end">
+                        {entriesOnDay.slice(0, 2).map((e) => (
                           <span
                             key={e.candidate.id}
-                            title={`${e.category.name}: ${e.candidate.label || e.room.name}`}
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              isSelected ? 'ring-1 ring-white/80' : ''
-                            }`}
+                            className="w-2 h-2 rounded-full ring-1 ring-white/50"
                             style={{ backgroundColor: e.category.color }}
                           />
                         ))}
-                        {entriesOnDay.length > 3 && (
-                          <span
-                            className={`text-[9px] font-bold ${
-                              isSelected ? 'text-white' : 'text-slate-600'
-                            }`}
-                          >
-                            +{entriesOnDay.length - 3}
+                        {entriesOnDay.length > 2 && (
+                          <span className="text-[9px] font-bold text-white/90">
+                            +{entriesOnDay.length - 2}
                           </span>
                         )}
                       </div>
                     )}
                   </div>
 
-                  {/* Middle: Short agenda title preview */}
-                  {primaryEntry && (
-                    <p
-                      className={`text-[10px] font-semibold truncate w-full leading-tight hidden sm:block ${
-                        isSelected
-                          ? 'text-white/95'
-                          : primaryEntry.status === 'cancelled'
-                          ? 'text-rose-700/80 line-through'
-                          : 'text-slate-800'
-                      }`}
-                    >
-                      {primaryEntry.candidate.label || primaryEntry.room.name}
-                    </p>
-                  )}
-
-                  {/* Bottom: Mode-aware status pill (blank if no agenda) */}
+                  {/* Bottom Pill: Blank if empty, vibrant Figma pill if agenda or selected */}
                   <div className="w-full">
-                    {primaryEntry ? (
+                    {isSelected && !primaryEntry ? (
+                      <div className="w-full py-[3px] px-[6px] rounded-[6px] bg-white/22 text-white text-[10px] sm:text-[11px] font-bold text-center truncate">
+                        Selected
+                      </div>
+                    ) : primaryEntry ? (
                       calendarMode === 'voting' ? (
                         <div
-                          className={`w-full py-0.5 px-1 rounded-md text-[10px] font-bold text-center truncate flex items-center justify-center gap-1 ${
+                          className={`w-full py-[3px] px-[6px] rounded-[6px] text-[10px] sm:text-[11px] font-bold text-center truncate ${
                             isSelected
-                              ? 'bg-white/25 text-white'
+                              ? 'bg-white/22 text-white'
                               : pct >= minTurnout
-                              ? 'bg-[#34c759] text-white'
-                              : 'bg-[#ffcc00] text-slate-900'
+                              ? 'bg-[#22c55e] text-white'
+                              : 'bg-[#facc15] text-[#0f172a]'
                           }`}
                         >
-                          {hasRescheduled && <CalendarClock className="w-2.5 h-2.5 shrink-0" />}
-                          <span className="truncate">
-                            {hasVotes ? `${pct}% Hadir` : 'Voting'}
-                          </span>
+                          {hasVotes ? `${pct}%` : 'Voting'}
                         </div>
                       ) : primaryEntry.status === 'cancelled' ? (
                         <div
-                          className={`w-full py-0.5 px-1 rounded-md text-[10px] font-bold text-center truncate line-through ${
-                            isSelected ? 'bg-white/25 text-white' : 'bg-[#ff383c] text-white'
+                          className={`w-full py-[3px] px-[6px] rounded-[6px] text-[10px] sm:text-[11px] font-bold text-center truncate line-through ${
+                            isSelected ? 'bg-white/22 text-white' : 'bg-[#ff383c] text-white'
                           }`}
                         >
                           Cancelled
                         </div>
-                      ) : primaryEntry.archiveLifecycle === 'terlaksana' ? (
-                        <div
-                          className={`w-full py-0.5 px-1 rounded-md text-[10px] font-bold text-center truncate ${
-                            isSelected ? 'bg-white/25 text-white' : 'bg-teal-600 text-white'
-                          }`}
-                        >
-                          ✓ Terlaksana
-                        </div>
                       ) : (
                         <div
-                          className={`w-full py-0.5 px-1 rounded-md text-[10px] font-bold text-center truncate flex items-center justify-center gap-0.5 ${
-                            isSelected ? 'bg-white/25 text-white' : 'bg-[#34c759] text-white'
+                          className={`w-full py-[3px] px-[6px] rounded-[6px] text-[10px] sm:text-[11px] font-bold text-center truncate ${
+                            isSelected ? 'bg-white/22 text-white' : 'bg-[#22c55e] text-white'
                           }`}
                         >
-                          {hasRescheduled && <CalendarClock className="w-2.5 h-2.5 shrink-0" />}
-                          <span>Approved</span>
+                          {primaryEntry.archiveLifecycle === 'terlaksana' ? 'Done' : 'Approved'}
                         </div>
                       )
                     ) : null}
@@ -1225,120 +1234,148 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
               );
             })}
           </div>
-
-          {/* Bottom Legend matching Figma "Keterangan:" */}
-          <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-xs flex-wrap gap-3">
-            <div className="flex items-center gap-3 flex-wrap text-[11px] font-semibold text-slate-700">
-              <span className="font-extrabold text-black">Keterangan:</span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#ff383c] inline-block" />
-                Red: Cancelled
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#ffcc00] inline-block" />
-                Yellow: Insufficient
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#34c759] inline-block" />
-                Green: Approved
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#0088ff] inline-block" />
-                Blue: Selected
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-[#d9d9d9] inline-block" />
-                Grey: Not selected
-              </span>
-            </div>
-          </div>
         </div>
 
         {/* ========================================================= */}
-        {/* PANEL 3: RIGHT SIDEBAR (Figma: Time + Fixed Meeting + Detail) */}
+        {/* PANEL 3: RIGHT SIDEBAR (300px — TIME + Fixed Meeting/Detail)*/}
         {/* ========================================================= */}
-        <div className="w-full lg:w-80 xl:w-96 shrink-0 flex flex-col gap-3">
-          {/* Card 1: Live Digital Clock (matching Figma "Time / 23 : 59") */}
-          <div className="bg-white rounded-2xl border border-slate-300/90 shadow-xs py-5 px-4 text-center">
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Time</p>
-            <p className="text-3xl font-extrabold text-black tracking-tight font-mono mt-1">
+        <div className="w-full lg:w-[300px] xl:w-[320px] shrink-0 flex flex-col gap-[14px]">
+          {/* Card 1: TIME Live Clock (Figma 33:136) */}
+          <div className="bg-white rounded-[18px] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] py-[26px] px-[20px] flex flex-col items-center justify-center gap-[4px] shrink-0">
+            <span className="text-[12px] font-bold text-[#94a3b8] tracking-[1px] uppercase">
+              TIME
+            </span>
+            <span className="text-[38px] font-extrabold text-[#0f172a] tracking-[-1.5px] leading-tight font-mono">
               {liveTime}
-            </p>
+            </span>
+            <span className="text-[12px] font-medium text-[#475569]">{liveDateLabel}</span>
           </div>
 
-          {/* Card 2: Fixed Meeting List (matching Figma "Fixed Meeting" + DD/MM/YY rows) */}
-          <div className="bg-white rounded-2xl border border-slate-300/90 shadow-xs p-3.5 space-y-2.5">
-            <div className="py-2.5 px-3 border border-slate-200 rounded-xl text-center bg-slate-50/60">
-              <h3 className="text-sm font-extrabold text-black tracking-tight">Fixed Meeting</h3>
-            </div>
-
-            {fixedMeetings.length > 0 ? (
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
-                {fixedMeetings.map(({ room: mRoom, candidate: mCand, formattedShortDate }) => (
+          {/* Card 2: Fixed Meeting + KETERANGAN (or Selected Date Detail) */}
+          <div className="bg-white rounded-[18px] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] p-[16px] flex flex-col gap-[12px] flex-1">
+            {/* Subtle Header Switch between Fixed Meeting & Selected Date Detail */}
+            {rightPanelView === 'fixed' ? (
+              <>
+                <div className="py-[10px] text-center flex items-center justify-between">
+                  <span className="w-12" />
+                  <h3 className="text-[15px] font-extrabold text-[#0f172a]">Fixed Meeting</h3>
                   <button
-                    key={`${mRoom.token}-${mCand.id}`}
                     type="button"
-                    onClick={() => {
-                      if (calendarMode !== 'archive' && onChangeCalendarMode) {
-                        onChangeCalendarMode('archive');
-                      }
-                      setSelectedDateStr(mCand.date);
-                      setSelectedAgendaId(mCand.id);
-                      const [y, m] = mCand.date.split('-').map(Number);
-                      if (y && m) setCurrentMonthDate(new Date(y, m - 1, 1));
-                    }}
-                    className="w-full p-2 border border-slate-200 hover:border-[#34c759] hover:bg-emerald-50/40 rounded-xl flex items-center gap-3 text-left transition"
+                    onClick={() => setRightPanelView('detail')}
+                    className="text-[11px] font-bold text-[#0088ff] hover:underline w-12 text-right"
                   >
-                    <div className="w-12 h-12 rounded-lg border border-slate-300 bg-slate-50 flex flex-col items-center justify-center shrink-0">
-                      <span className="text-[9px] font-bold text-emerald-700 uppercase">FIX</span>
-                      <span className="text-sm font-black text-black leading-none">
-                        {mCand.date.split('-')[2]}
-                      </span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-extrabold text-black font-mono">
-                        {formattedShortDate}
-                      </p>
-                      <p className="text-xs font-semibold text-slate-700 truncate">
-                        {mCand.label || mRoom.name}
-                      </p>
-                      {mCand.startTime && (
-                        <p className="text-[10px] text-slate-400">{formatTimeRange(mCand)}</p>
-                      )}
-                    </div>
+                    Detail
                   </button>
-                ))}
-              </div>
+                </div>
+
+                {/* Fixed Meetings List (Figma 33:143+) */}
+                {fixedMeetings.length > 0 ? (
+                  <div className="space-y-[10px] max-h-[340px] overflow-y-auto pr-0.5">
+                    {fixedMeetings.map(({ room: mRoom, candidate: mCand, formattedShortDate }) => {
+                      const [, mNum, dNum] = mCand.date.split('-');
+                      const monthShort = mNum
+                        ? new Intl.DateTimeFormat('en-US', { month: 'short' })
+                            .format(new Date(2026, Number(mNum) - 1, 1))
+                            .toUpperCase()
+                        : 'NOV';
+                      return (
+                        <button
+                          key={`${mRoom.token}-${mCand.id}`}
+                          type="button"
+                          onClick={() => {
+                            if (calendarMode !== 'archive' && onChangeCalendarMode) {
+                              onChangeCalendarMode('archive');
+                            }
+                            setSelectedDateStr(mCand.date);
+                            setSelectedAgendaId(mCand.id);
+                            const [y, m] = mCand.date.split('-').map(Number);
+                            if (y && m) setCurrentMonthDate(new Date(y, m - 1, 1));
+                            setRightPanelView('detail');
+                          }}
+                          className="w-full bg-white border border-[#e2e8f0] hover:border-[#22c55e] rounded-[12px] p-[10px] flex items-center gap-[12px] text-left transition"
+                        >
+                          <div className="w-[54px] h-[54px] rounded-[10px] bg-[#dcfce7] border border-[#bbf7d0] flex flex-col items-center justify-center shrink-0">
+                            <span className="text-[9px] font-extrabold text-[#15803d] tracking-[0.5px]">
+                              {monthShort}
+                            </span>
+                            <span className="text-[18px] font-extrabold text-[#14532d] leading-none mt-0.5">
+                              {dNum}
+                            </span>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[13px] font-extrabold text-[#0f172a] leading-tight">
+                              {formattedShortDate}
+                            </p>
+                            <p className="text-[13px] font-semibold text-[#475569] truncate mt-0.5">
+                              {mCand.label || mRoom.name}
+                            </p>
+                            <p className="text-[11px] font-normal text-[#94a3b8] mt-0.5">
+                              {formatTimeRange(mCand)}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="py-6 text-center text-xs text-[#94a3b8]">
+                    Belum ada Fixed Meeting yang disetujui.
+                  </div>
+                )}
+
+                {/* KETERANGAN Box at bottom of Right Card (matching Figma 33:2 edit!) */}
+                <div className="mt-auto bg-[#f8fafc] border border-[#e2e8f0] rounded-[12px] p-[16px] space-y-[8px]">
+                  <p className="text-[12px] font-extrabold text-[#0f172a] tracking-[0.7px] uppercase">
+                    KETERANGAN
+                  </p>
+                  <div className="space-y-[6px] text-[13px] font-semibold text-[#475569]">
+                    <div className="flex items-center gap-[10px]">
+                      <span className="w-[12px] h-[12px] rounded-[3px] bg-[#ef4444] shrink-0" />
+                      <span>Red: Cancelled</span>
+                    </div>
+                    <div className="flex items-center gap-[10px]">
+                      <span className="w-[12px] h-[12px] rounded-[3px] bg-[#facc15] shrink-0" />
+                      <span>Yellow: Insufficient</span>
+                    </div>
+                    <div className="flex items-center gap-[10px]">
+                      <span className="w-[12px] h-[12px] rounded-[3px] bg-[#22c55e] shrink-0" />
+                      <span>Green: Approved</span>
+                    </div>
+                    <div className="flex items-center gap-[10px]">
+                      <span className="w-[12px] h-[12px] rounded-[3px] bg-[#0088ff] shrink-0" />
+                      <span>Blue: Selected</span>
+                    </div>
+                    <div className="flex items-center gap-[10px]">
+                      <span className="w-[12px] h-[12px] rounded-[3px] bg-[#cbd5e1] shrink-0" />
+                      <span>Grey: Not selected</span>
+                    </div>
+                  </div>
+                </div>
+              </>
             ) : (
-              <p className="text-xs text-slate-400 text-center py-4">
-                Belum ada Fixed Meeting yang disetujui.
-              </p>
-            )}
-          </div>
+              /* Selected Agenda Detail / Voting / Archive Actions */
+              <div className="space-y-4">
+                <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setRightPanelView('fixed')}
+                    className="text-xs font-bold text-[#0088ff] hover:underline flex items-center gap-1"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Fixed Meeting</span>
+                  </button>
 
-          {/* Card 3: Selected Agenda Detail / Voting / Archive Actions */}
-          <div className="bg-white rounded-2xl border border-slate-300/90 shadow-xs p-4 sm:p-5 space-y-4">
-          <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
-            <h2 className="text-xs font-black text-slate-900 tracking-wider uppercase flex items-center gap-2">
-              {calendarMode === 'voting' ? (
-                <CalendarIcon className="w-4 h-4 text-amber-500" />
-              ) : (
-                <Archive className="w-4 h-4 text-emerald-600" />
-              )}
-              <span>{calendarMode === 'voting' ? 'DETAIL VOTING' : 'REKOD ARSIP'}</span>
-            </h2>
-
-            {canCreateAgenda && (
-              <button
-                type="button"
-                onClick={() => openCreateModal(selectedDateStr)}
-                className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold flex items-center gap-1 transition active:scale-95"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Voting Baru</span>
-              </button>
-            )}
-          </div>
+                  {canCreateAgenda && (
+                    <button
+                      type="button"
+                      onClick={() => openCreateModal(selectedDateStr)}
+                      className="px-2.5 py-1 rounded-full bg-[#0088ff] hover:bg-[#0070d6] text-white text-[11px] font-bold flex items-center gap-1 transition"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Agenda</span>
+                    </button>
+                  )}
+                </div>
 
           {/* Multiple agenda switcher when selected date has >1 agenda */}
           {agendasOnSelectedDate.length > 1 && (
@@ -1927,6 +1964,8 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
               )}
             </div>
           )}
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import confetti from 'canvas-confetti';
-import { Users, Copy, KeyRound, Vote as VoteIcon, Archive } from 'lucide-react';
+import { Users, Copy, KeyRound } from 'lucide-react';
 import type { Room, Member, CalendarTabMode } from './types';
 import { storageService } from './services/storageService';
 import {
@@ -63,7 +63,6 @@ export function App() {
     return () => unsubscribe();
   }, [activeToken]);
 
-  // Tab counts for the two room calendar tabs ("Sedang divoting" vs "Arsip")
   const tabSummary = useMemo(() => {
     const targetRooms = isAllMode ? allRooms : room ? [room] : [];
     const todayStr = getLocalDateString();
@@ -112,8 +111,7 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col font-sans pb-12">
-      {/* Top Navbar with integrated Tabs & Mobile Hamburger */}
+    <div className="min-h-screen bg-[#e9f3ff] text-[#0f172a] flex flex-col font-sans pb-8">
       <Navbar
         activeToken={activeToken}
         room={room}
@@ -138,10 +136,10 @@ export function App() {
         }}
       />
 
-      {/* Main Container - Dynamic Full Width */}
-      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-5 space-y-4">
+      {/* Main Container — Direct into 3-Column Figma Layout (px-7 pt-5 pb-7) */}
+      <main className="flex-1 w-full px-4 sm:px-7 pt-3 pb-6 space-y-4">
         {syncState.syncError && (
-          <div className="w-full p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between gap-2">
+          <div className="w-full p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between gap-2">
             <span>
               <strong>Sync Error:</strong> {syncState.syncError}
             </span>
@@ -156,90 +154,21 @@ export function App() {
         ) : isAllMode || room ? (
           <>
             {currentTab === 'calendar' && (
-              <div className="space-y-4">
-                {/* Room Header + Two Calendar Tabs ("Sedang divoting" & "Arsip") */}
-                <div className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-xs px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <h1 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
-                      {isAllMode ? 'Semua Community' : room?.name}
-                    </h1>
-                    <p className="text-xs text-slate-500 truncate mt-0.5">
-                      {calendarMode === 'archive'
-                        ? `Arsip: ${tabSummary.terjadwal} terjadwal • ${tabSummary.terlaksana} terlaksana${
-                            tabSummary.cancelled > 0 ? ` • ${tabSummary.cancelled} dibatalkan` : ''
-                          }`
-                        : isAllMode
-                        ? `Menampilkan agenda dari ${allRooms.length} community`
-                        : room?.description || 'Kelola jadwal voting dan arsip acara komunitas'}
-                    </p>
-                  </div>
-
-                  {/* Two Tabs: "Sedang divoting" and "Arsip" */}
-                  <div
-                    role="tablist"
-                    aria-label="Filter kalender room"
-                    className="inline-flex items-center p-1 bg-slate-100 rounded-xl border border-slate-200/80 self-start sm:self-center shrink-0"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={calendarMode === 'voting'}
-                      onClick={() => setCalendarMode('voting')}
-                      className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition ${
-                        calendarMode === 'voting'
-                          ? 'bg-white text-blue-700 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <VoteIcon className="w-3.5 h-3.5" />
-                      <span>Sedang divoting</span>
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded-full font-extrabold ${
-                          calendarMode === 'voting'
-                            ? 'bg-blue-100 text-blue-700'
-                            : 'bg-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {tabSummary.voting}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={calendarMode === 'archive'}
-                      onClick={() => setCalendarMode('archive')}
-                      className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition ${
-                        calendarMode === 'archive'
-                          ? 'bg-white text-emerald-700 shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      <Archive className="w-3.5 h-3.5" />
-                      <span>Arsip</span>
-                      <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded-full font-extrabold ${
-                          calendarMode === 'archive'
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : 'bg-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {tabSummary.archiveTotal}
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Single Reusable Calendar Component driven by calendarMode prop */}
-                <SharedCalendarView
-                  isAllMode={isAllMode}
-                  room={room}
-                  allRooms={allRooms}
-                  activeUser={activeUser}
-                  calendarMode={calendarMode}
-                  onChangeCalendarMode={setCalendarMode}
-                />
-              </div>
+              <SharedCalendarView
+                isAllMode={isAllMode}
+                room={room}
+                allRooms={allRooms}
+                activeUser={activeUser}
+                calendarMode={calendarMode}
+                tabSummary={tabSummary}
+                onChangeCalendarMode={setCalendarMode}
+                onSelectRoom={(token) => {
+                  setActiveToken(token);
+                  setCalendarMode('voting');
+                }}
+                onOpenCreateModal={() => setIsCreateOpen(true)}
+                onOpenJoinModal={() => setIsJoinOpen(true)}
+              />
             )}
 
             {!isAllMode && room && currentTab === 'admin' && (
@@ -251,9 +180,9 @@ export function App() {
             )}
 
             {!isAllMode && room && currentTab === 'members' && (
-              <div className="w-full bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-5">
+              <div className="w-full bg-white rounded-[18px] p-5 shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] space-y-5">
                 <div>
-                  <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <h2 className="text-base font-bold text-[#0f172a] flex items-center gap-2">
                     <Users className="w-4 h-4 text-blue-600" />
                     <span>Daftar Anggota Community</span>
                   </h2>
@@ -263,7 +192,7 @@ export function App() {
                   </p>
                 </div>
 
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
+                <div className="p-3 bg-[#f8fafc] border border-[#e2e8f0] rounded-xl flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
                       <KeyRound className="w-4 h-4" />
@@ -272,7 +201,7 @@ export function App() {
                       <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
                         Token Community
                       </p>
-                      <p className="font-mono text-base font-extrabold text-slate-900">
+                      <p className="font-mono text-base font-extrabold text-[#0f172a]">
                         {room.token}
                       </p>
                     </div>
@@ -295,18 +224,18 @@ export function App() {
                   {room.members.map((member) => (
                     <div
                       key={member.id}
-                      className="p-3 bg-slate-50/60 border border-slate-200/80 rounded-xl flex items-center justify-between"
+                      className="p-3 bg-[#f8fafc] rounded-xl flex items-center justify-between"
                     >
                       <div className="flex items-center gap-2.5 truncate">
                         <div
-                          className={`w-7 h-7 rounded-full ${
+                          className={`w-9 h-9 rounded-full ${
                             member.avatarColor || 'bg-slate-400'
-                          } text-white text-[11px] flex items-center justify-center font-bold shrink-0`}
+                          } text-white text-xs flex items-center justify-center font-bold shrink-0`}
                         >
                           {member.name.charAt(0)}
                         </div>
                         <div className="truncate">
-                          <p className="text-xs font-bold text-slate-900 truncate">{member.name}</p>
+                          <p className="text-xs font-bold text-[#0f172a] truncate">{member.name}</p>
                           <p className="text-[10px] text-slate-400">
                             {member.role === 'admin' ? 'Host Admin' : 'Anggota'}
                           </p>
@@ -342,7 +271,6 @@ export function App() {
         )}
       </main>
 
-      {/* Modals */}
       <CreateRoomModal
         isOpen={isCreateOpen}
         onClose={() => setIsCreateOpen(false)}
