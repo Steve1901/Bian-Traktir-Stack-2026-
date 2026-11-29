@@ -2,8 +2,8 @@ import React, { useState, useMemo, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import {
   Users,
-  ChevronLeft,
-  ChevronRight,
+  CircleArrowLeft,
+  CircleArrowRight,
   ChevronDown,
   ChevronUp,
   CheckCircle2,
@@ -103,10 +103,42 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
 }) => {
   const todayStr = getLocalDateString();
 
+  // Live clock for Figma "Time" card (HH : MM)
+  const [liveTime, setLiveTime] = useState<string>(() => {
+    const d = new Date();
+    return `${String(d.getHours()).padStart(2, '0')} : ${String(d.getMinutes()).padStart(2, '0')}`;
+  });
+  const [tokenCopied, setTokenCopied] = useState(false);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const d = new Date();
+      setLiveTime(
+        `${String(d.getHours()).padStart(2, '0')} : ${String(d.getMinutes()).padStart(2, '0')}`
+      );
+    }, 15000);
+    return () => clearInterval(timer);
+  }, []);
+
   const displayedRooms = useMemo(() => {
     if (isAllMode) return allRooms;
     return room ? [room] : [];
   }, [isAllMode, room, allRooms]);
+
+  // Approved / Fixed Meetings list across displayed communities (matching Figma "Fixed Meeting" panel)
+  const fixedMeetings = useMemo(() => {
+    const list: { room: Room; candidate: CandidateDate; formattedShortDate: string }[] = [];
+    displayedRooms.forEach((r) => {
+      r.candidateDates.forEach((cd) => {
+        if (getEffectiveAgendaStatus(cd, r) === 'approved') {
+          const [y, m, d] = cd.date.split('-');
+          const shortDate = y && m && d ? `${d}/${m}/${y.slice(-2)}` : cd.date;
+          list.push({ room: r, candidate: cd, formattedShortDate: shortDate });
+        }
+      });
+    });
+    return list.sort((a, b) => a.candidate.date.localeCompare(b.candidate.date));
+  }, [displayedRooms]);
 
   // Filter states
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string>('ALL');
@@ -832,158 +864,193 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
       {/* Dynamic Full-Width 3-Panel Layout: MEMBER | CALENDAR | DETAIL */}
       <div className="w-full flex flex-col lg:flex-row gap-5 items-start">
         {/* ========================================================= */}
-        {/* PANEL 1: MEMBER (Left)                                    */}
+        {/* PANEL 1: LEFT SIDEBAR (Figma: Name -> Members -> Token)   */}
         {/* ========================================================= */}
-        <div className="w-full lg:w-72 xl:w-80 shrink-0 bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 sm:p-5 space-y-4">
-          <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-xs font-black text-slate-900 tracking-wider uppercase flex items-center gap-2">
-                <Users className="w-4 h-4 text-blue-600" />
-                <span>MEMBER</span>
-              </h2>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                {panelMembers.length} Anggota
-                {isAllMode && activeAgendaEntry ? ` • ${activeAgendaEntry.room.token}` : ''}
-              </p>
+        <div className="w-full lg:w-64 xl:w-72 shrink-0 flex flex-col gap-3">
+          {/* Top Card: Community Name (matching Figma "Circle 1" box) */}
+          <div className="bg-white rounded-2xl border border-slate-300/90 shadow-xs px-4 py-5 text-center">
+            <h2 className="text-lg font-extrabold text-black tracking-tight truncate">
+              {isAllMode ? 'All Communities' : room?.name || 'Community'}
+            </h2>
+            <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+              {isAllMode
+                ? `${allRooms.length} Communities tergabung`
+                : `${panelMembers.length} Anggota`}
+            </p>
+          </div>
+
+          {/* Middle Card: Members */}
+          <div className="bg-white rounded-2xl border border-slate-300/90 shadow-xs p-4 space-y-3">
+            <div className="border-b border-slate-100 pb-2.5 text-center">
+              <h3 className="text-sm font-extrabold text-black tracking-tight flex items-center justify-center gap-1.5">
+                <Users className="w-4 h-4 text-slate-700" />
+                <span>Members</span>
+              </h3>
             </div>
-            {!isAllMode && room && (
-              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
-                {room.token}
-              </span>
-            )}
-          </div>
 
-          <div className="space-y-2 max-h-[600px] overflow-y-auto pr-0.5">
-            {panelMembers.map((member) => {
-              const mVote = activeAgendaEntry
-                ? activeVotes.find((v) => v.memberId === member.id)
-                : null;
-              const isCurrentUser = activeUser?.id === member.id;
+            <div className="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
+              {panelMembers.map((member) => {
+                const mVote = activeAgendaEntry
+                  ? activeVotes.find((v) => v.memberId === member.id)
+                  : null;
+                const isCurrentUser = activeUser?.id === member.id;
 
-              return (
-                <div
-                  key={member.id}
-                  className={`p-2.5 rounded-xl border transition flex items-center justify-between gap-2.5 ${
-                    isCurrentUser
-                      ? 'bg-blue-50/70 border-blue-200'
-                      : 'bg-slate-50/50 border-slate-200/70 hover:bg-slate-50'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className={`w-7 h-7 rounded-full ${
-                        member.avatarColor || 'bg-blue-600'
-                      } text-white text-[11px] flex items-center justify-center font-bold shrink-0 shadow-2xs`}
-                    >
-                      {member.name.charAt(0)}
+                return (
+                  <div
+                    key={member.id}
+                    className={`p-2 rounded-xl border transition flex items-center justify-between gap-2 ${
+                      isCurrentUser
+                        ? 'bg-blue-50/70 border-blue-200'
+                        : 'bg-slate-50/50 border-slate-200/70 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div
+                        className={`w-9 h-9 rounded-full ${
+                          member.avatarColor || 'bg-slate-300'
+                        } text-white text-xs flex items-center justify-center font-bold shrink-0 shadow-2xs`}
+                      >
+                        {member.name.charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate flex items-center gap-1">
+                          <span className="truncate">{member.name.split(' ')[0]}</span>
+                          {member.isMustAttend && (
+                            <span title="Anggota Wajib">
+                              <Star className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0" />
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[10px] text-slate-400 truncate">
+                          {member.role === 'admin' ? 'Admin' : 'Member'}
+                          {isCurrentUser && (
+                            <span className="text-blue-600 font-semibold ml-1">(Anda)</span>
+                          )}
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900 truncate flex items-center gap-1">
-                        <span className="truncate">{member.name}</span>
-                        {member.isMustAttend && (
-                          <span title="Anggota Wajib">
-                            <Star className="w-3 h-3 text-amber-500 fill-amber-500 shrink-0" />
+
+                    <div className="shrink-0 text-right">
+                      {activeAgendaEntry ? (
+                        mVote?.status === 'available' ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Bisa</span>
                           </span>
-                        )}
-                      </p>
-                      <p className="text-[10px] text-slate-400">
-                        {member.role === 'admin' ? 'Host Admin' : 'Anggota'}
-                        {isCurrentUser && (
-                          <span className="text-blue-600 font-semibold ml-1">(Anda)</span>
-                        )}
-                      </p>
+                        ) : mVote?.status === 'tentative' ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
+                            <HelpCircle className="w-3 h-3" />
+                            <span>Ragu</span>
+                          </span>
+                        ) : mVote?.status === 'unavailable' ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full">
+                            <XCircle className="w-3 h-3" />
+                            <span>Tidak</span>
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-400 italic">Belum</span>
+                        )
+                      ) : (
+                        <span className="text-[10px] text-slate-300">-</span>
+                      )}
                     </div>
                   </div>
-
-                  <div className="shrink-0 text-right">
-                    {activeAgendaEntry ? (
-                      mVote?.status === 'available' ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                          <CheckCircle2 className="w-3 h-3" />
-                          <span>Bisa</span>
-                        </span>
-                      ) : mVote?.status === 'tentative' ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">
-                          <HelpCircle className="w-3 h-3" />
-                          <span>Ragu</span>
-                        </span>
-                      ) : mVote?.status === 'unavailable' ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full">
-                          <XCircle className="w-3 h-3" />
-                          <span>Tidak</span>
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-slate-400 italic">Belum</span>
-                      )
-                    ) : (
-                      <span className="text-[10px] text-slate-300">-</span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
+
+          {/* Bottom Card: Stacked Token Box (matching Figma "Token" / "237187") */}
+          {!isAllMode && room && (
+            <div className="bg-white rounded-2xl border border-slate-300/90 shadow-xs overflow-hidden">
+              <div className="py-3 px-4 border-b border-slate-200 text-center bg-slate-50/60">
+                <span className="text-sm font-bold text-black tracking-tight">Token</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(room.token);
+                  setTokenCopied(true);
+                  setTimeout(() => setTokenCopied(false), 2000);
+                }}
+                title="Klik untuk menyalin token"
+                className="w-full py-5 px-4 flex flex-col items-center justify-center gap-1 hover:bg-slate-50 transition group"
+              >
+                <span className="font-mono text-xl font-extrabold text-black tracking-wider">
+                  {room.token}
+                </span>
+                <span className="text-[10px] font-semibold text-slate-400 group-hover:text-blue-600 flex items-center gap-1 transition">
+                  {tokenCopied ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-600" />
+                      <span className="text-emerald-600">Tersalin!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      <span>Klik untuk salin</span>
+                    </>
+                  )}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* ========================================================= */}
-        {/* PANEL 2: CALENDAR (Center, fluid — ONE reusable calendar) */}
+        {/* PANEL 2: CALENDAR (Figma: Centered <- MONTH -> + Tiles)   */}
         {/* ========================================================= */}
-        <div className="w-full lg:flex-1 min-w-0 bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 sm:p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h2 className="text-xs font-black text-slate-900 tracking-wider uppercase flex items-center gap-2">
-                {calendarMode === 'voting' ? (
-                  <CalendarIcon className="w-4 h-4 text-blue-600" />
-                ) : (
-                  <Archive className="w-4 h-4 text-emerald-600" />
-                )}
-                <span>
-                  {calendarMode === 'voting' ? 'KALENDER SEDANG DIVOTING' : 'KALENDER ARSIP ACARA'}
-                </span>
-              </h2>
-              <p className="text-xs font-bold text-slate-700 mt-0.5 capitalize">{monthName}</p>
-            </div>
+        <div className="w-full lg:flex-1 min-w-0 bg-white rounded-2xl border border-slate-300/90 shadow-xs p-4 sm:p-5 space-y-4">
+          {/* Centered Month Header matching Figma (<- MONTH ->) */}
+          <div className="border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between gap-2 bg-slate-50/40">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 hidden sm:inline">
+              {calendarMode === 'voting' ? 'Voting' : 'Arsip'}
+            </span>
 
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={jumpToToday}
-                className="px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition mr-1"
-              >
-                Hari Ini
-              </button>
+            <div className="flex items-center justify-center gap-3 mx-auto">
               <button
                 type="button"
                 onClick={prevMonth}
-                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 transition"
+                className="p-1 text-slate-700 hover:text-black hover:scale-105 transition"
                 title="Bulan sebelumnya"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <CircleArrowLeft className="w-6 h-6 stroke-[1.75]" />
               </button>
+              <h2 className="text-lg sm:text-xl font-bold text-black uppercase tracking-wide min-w-[170px] text-center">
+                {monthName}
+              </h2>
               <button
                 type="button"
                 onClick={nextMonth}
-                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 transition"
+                className="p-1 text-slate-700 hover:text-black hover:scale-105 transition"
                 title="Bulan berikutnya"
               >
-                <ChevronRight className="w-4 h-4" />
+                <CircleArrowRight className="w-6 h-6 stroke-[1.75]" />
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={jumpToToday}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-600 hover:bg-slate-100 transition shrink-0"
+            >
+              Hari Ini
+            </button>
           </div>
 
           {/* Weekday headers */}
-          <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] font-bold text-slate-400 uppercase tracking-wider py-1">
+          <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             {dayHeaders.map((dh, i) => (
               <div key={i}>{dh}</div>
             ))}
           </div>
 
-          {/* Monthly Day Grid */}
-          <div className="grid grid-cols-7 gap-1.5">
+          {/* Monthly Day Grid — Figma Color-Coded Tiles */}
+          <div className="grid grid-cols-7 gap-2">
             {Array.from({ length: firstDayIndex }).map((_, i) => (
               <div
                 key={`empty-${i}`}
-                className="h-22 rounded-xl bg-slate-50/40 border border-slate-100 opacity-25"
+                className="h-22 rounded-xl bg-slate-100/40 border border-slate-100 opacity-30"
               />
             ))}
 
@@ -999,12 +1066,40 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
               const isToday = dateStr === todayStr;
 
               const pct = primaryEntry?.rankInfo?.availabilityPercentage ?? 0;
+              const minTurnout = primaryEntry?.room.criteria.minTurnoutPercentage || 50;
               const hasVotes =
                 primaryEntry &&
                 (primaryEntry.room.votes[primaryEntry.candidate.id]?.length || 0) > 0;
               const hasRescheduled = entriesOnDay.some(
                 (e) => Boolean(e.candidate.rescheduledFrom) && e.status !== 'cancelled'
               );
+
+              // Figma status color mapping:
+              // Blue (#0088ff): Selected
+              // Red (#ff383c): Cancelled
+              // Green (#34c759): Approved (or meets threshold in voting)
+              // Yellow (#ffcc00): Insufficient (below threshold in voting)
+              // Grey (#e2e8f0 / #d9d9d9): Not selected / empty
+              let tileClasses =
+                'bg-[#e5e7eb]/70 hover:bg-[#d9d9d9]/80 border-slate-200/80 text-slate-600';
+              if (isSelected) {
+                tileClasses =
+                  'bg-[#0088ff] border-[#0066cc] text-white shadow-md ring-2 ring-[#0088ff]/35';
+              } else if (primaryEntry) {
+                if (primaryEntry.status === 'cancelled') {
+                  tileClasses =
+                    'bg-[#ff383c]/15 hover:bg-[#ff383c]/25 border-[#ff383c]/60 text-rose-900';
+                } else if (primaryEntry.status === 'approved') {
+                  tileClasses =
+                    'bg-[#34c759]/20 hover:bg-[#34c759]/30 border-[#34c759]/70 text-emerald-950';
+                } else if (pct >= minTurnout) {
+                  tileClasses =
+                    'bg-[#34c759]/15 hover:bg-[#34c759]/25 border-[#34c759]/50 text-emerald-950';
+                } else {
+                  tileClasses =
+                    'bg-[#ffcc00]/25 hover:bg-[#ffcc00]/35 border-[#eab308]/70 text-amber-950';
+                }
+              }
 
               return (
                 <button
@@ -1022,43 +1117,42 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                         }
                       : undefined
                   }
-                  className={`h-22 rounded-xl border text-left p-1.5 flex flex-col justify-between transition-all duration-150 relative overflow-hidden ${
-                    isSelected
-                      ? 'ring-2 ring-blue-600 border-blue-600 bg-blue-50/40 shadow-xs'
-                      : primaryEntry
-                      ? 'bg-white hover:border-slate-300 hover:shadow-2xs border-slate-200'
-                      : 'bg-slate-50/30 hover:bg-slate-100/50 border-slate-100'
-                  }`}
+                  className={`h-22 rounded-xl border text-left p-1.5 flex flex-col justify-between transition-all duration-150 relative overflow-hidden ${tileClasses}`}
                 >
                   {/* Top Row: Day number + Category color dots */}
                   <div className="flex items-start justify-between w-full gap-1">
                     <span
-                      className={`text-xs font-bold leading-none ${
-                        isToday
-                          ? 'px-1.5 py-0.5 rounded-md bg-blue-600 text-white text-[10px]'
+                      className={`text-xs font-extrabold leading-none ${
+                        isToday && !isSelected
+                          ? 'px-1.5 py-0.5 rounded-md bg-black text-white text-[10px]'
                           : isSelected
-                          ? 'text-blue-700'
+                          ? 'text-white'
                           : primaryEntry
                           ? 'text-slate-900'
-                          : 'text-slate-400'
+                          : 'text-slate-500'
                       }`}
                     >
                       {dayNum}
                     </span>
 
-                    {/* Category color indicators */}
                     {entriesOnDay.length > 0 && (
                       <div className="flex items-center gap-0.5 flex-wrap justify-end max-w-[60%]">
                         {entriesOnDay.slice(0, 3).map((e) => (
                           <span
                             key={e.candidate.id}
                             title={`${e.category.name}: ${e.candidate.label || e.room.name}`}
-                            className="w-2 h-2 rounded-full shrink-0"
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              isSelected ? 'ring-1 ring-white/80' : ''
+                            }`}
                             style={{ backgroundColor: e.category.color }}
                           />
                         ))}
                         {entriesOnDay.length > 3 && (
-                          <span className="text-[9px] font-bold text-slate-500">
+                          <span
+                            className={`text-[9px] font-bold ${
+                              isSelected ? 'text-white' : 'text-slate-600'
+                            }`}
+                          >
                             +{entriesOnDay.length - 3}
                           </span>
                         )}
@@ -1066,51 +1160,63 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                     )}
                   </div>
 
-                  {/* Middle: Short agenda title preview on larger screens */}
+                  {/* Middle: Short agenda title preview */}
                   {primaryEntry && (
                     <p
                       className={`text-[10px] font-semibold truncate w-full leading-tight hidden sm:block ${
-                        primaryEntry.status === 'cancelled'
-                          ? 'text-slate-400 line-through'
-                          : 'text-slate-700'
+                        isSelected
+                          ? 'text-white/95'
+                          : primaryEntry.status === 'cancelled'
+                          ? 'text-rose-700/80 line-through'
+                          : 'text-slate-800'
                       }`}
                     >
                       {primaryEntry.candidate.label || primaryEntry.room.name}
                     </p>
                   )}
 
-                  {/* Bottom: Mode-aware status pill */}
+                  {/* Bottom: Mode-aware status pill (blank if no agenda) */}
                   <div className="w-full">
                     {primaryEntry ? (
                       calendarMode === 'voting' ? (
                         <div
                           className={`w-full py-0.5 px-1 rounded-md text-[10px] font-bold text-center truncate flex items-center justify-center gap-1 ${
-                            pct >= (primaryEntry.room.criteria.minTurnoutPercentage || 50)
-                              ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                              : pct >= 25
-                              ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                              : 'bg-slate-100 text-slate-700 border border-slate-200'
+                            isSelected
+                              ? 'bg-white/25 text-white'
+                              : pct >= minTurnout
+                              ? 'bg-[#34c759] text-white'
+                              : 'bg-[#ffcc00] text-slate-900'
                           }`}
                         >
-                          {hasRescheduled && (
-                            <CalendarClock className="w-2.5 h-2.5 text-amber-600 shrink-0" />
-                          )}
+                          {hasRescheduled && <CalendarClock className="w-2.5 h-2.5 shrink-0" />}
                           <span className="truncate">
                             {hasVotes ? `${pct}% Hadir` : 'Voting'}
                           </span>
                         </div>
                       ) : primaryEntry.status === 'cancelled' ? (
-                        <div className="w-full py-0.5 px-1 rounded-md bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold text-center truncate line-through">
-                          Dibatalkan
+                        <div
+                          className={`w-full py-0.5 px-1 rounded-md text-[10px] font-bold text-center truncate line-through ${
+                            isSelected ? 'bg-white/25 text-white' : 'bg-[#ff383c] text-white'
+                          }`}
+                        >
+                          Cancelled
                         </div>
                       ) : primaryEntry.archiveLifecycle === 'terlaksana' ? (
-                        <div className="w-full py-0.5 px-1 rounded-md bg-teal-100 text-teal-800 border border-teal-200 text-[10px] font-bold text-center truncate">
+                        <div
+                          className={`w-full py-0.5 px-1 rounded-md text-[10px] font-bold text-center truncate ${
+                            isSelected ? 'bg-white/25 text-white' : 'bg-teal-600 text-white'
+                          }`}
+                        >
                           ✓ Terlaksana
                         </div>
                       ) : (
-                        <div className="w-full py-0.5 px-1 rounded-md bg-emerald-500 text-white text-[10px] font-bold text-center truncate flex items-center justify-center gap-0.5">
+                        <div
+                          className={`w-full py-0.5 px-1 rounded-md text-[10px] font-bold text-center truncate flex items-center justify-center gap-0.5 ${
+                            isSelected ? 'bg-white/25 text-white' : 'bg-[#34c759] text-white'
+                          }`}
+                        >
                           {hasRescheduled && <CalendarClock className="w-2.5 h-2.5 shrink-0" />}
-                          <span>Terjadwal</span>
+                          <span>Approved</span>
                         </div>
                       )
                     ) : null}
@@ -1120,49 +1226,98 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
             })}
           </div>
 
-          {/* Bottom Legend */}
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs flex-wrap gap-2">
-            {calendarMode === 'voting' ? (
-              <>
-                <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                  <span className="font-semibold text-slate-600">Warna garis &amp; titik</span>
-                  <span>= Kategori acara</span>
-                </div>
-                <div className="flex items-center gap-3 text-[11px] text-slate-500">
-                  <span className="flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> &ge;50%
-                  </span>
-                  <span className="flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block" /> 25-49%
-                  </span>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                  <span className="font-semibold text-slate-600">Warna garis &amp; titik</span>
-                  <span>= Kategori acara</span>
-                </div>
-                <div className="flex items-center gap-2.5 text-[11px] flex-wrap">
-                  <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-white font-bold text-[10px]">
-                    Terjadwal
-                  </span>
-                  <span className="px-2 py-0.5 rounded-md bg-teal-100 text-teal-800 border border-teal-200 font-bold text-[10px]">
-                    ✓ Terlaksana
-                  </span>
-                  <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[10px] line-through">
-                    Dibatalkan
-                  </span>
-                </div>
-              </>
-            )}
+          {/* Bottom Legend matching Figma "Keterangan:" */}
+          <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-xs flex-wrap gap-3">
+            <div className="flex items-center gap-3 flex-wrap text-[11px] font-semibold text-slate-700">
+              <span className="font-extrabold text-black">Keterangan:</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#ff383c] inline-block" />
+                Red: Cancelled
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#ffcc00] inline-block" />
+                Yellow: Insufficient
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#34c759] inline-block" />
+                Green: Approved
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#0088ff] inline-block" />
+                Blue: Selected
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#d9d9d9] inline-block" />
+                Grey: Not selected
+              </span>
+            </div>
           </div>
         </div>
 
         {/* ========================================================= */}
-        {/* PANEL 3: AGENDA DETAIL / VOTING / ARCHIVE ACTIONS (Right) */}
+        {/* PANEL 3: RIGHT SIDEBAR (Figma: Time + Fixed Meeting + Detail) */}
         {/* ========================================================= */}
-        <div className="w-full lg:w-80 xl:w-96 shrink-0 bg-white rounded-2xl border border-slate-200/90 shadow-xs p-4 sm:p-5 space-y-4">
+        <div className="w-full lg:w-80 xl:w-96 shrink-0 flex flex-col gap-3">
+          {/* Card 1: Live Digital Clock (matching Figma "Time / 23 : 59") */}
+          <div className="bg-white rounded-2xl border border-slate-300/90 shadow-xs py-5 px-4 text-center">
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Time</p>
+            <p className="text-3xl font-extrabold text-black tracking-tight font-mono mt-1">
+              {liveTime}
+            </p>
+          </div>
+
+          {/* Card 2: Fixed Meeting List (matching Figma "Fixed Meeting" + DD/MM/YY rows) */}
+          <div className="bg-white rounded-2xl border border-slate-300/90 shadow-xs p-3.5 space-y-2.5">
+            <div className="py-2.5 px-3 border border-slate-200 rounded-xl text-center bg-slate-50/60">
+              <h3 className="text-sm font-extrabold text-black tracking-tight">Fixed Meeting</h3>
+            </div>
+
+            {fixedMeetings.length > 0 ? (
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                {fixedMeetings.map(({ room: mRoom, candidate: mCand, formattedShortDate }) => (
+                  <button
+                    key={`${mRoom.token}-${mCand.id}`}
+                    type="button"
+                    onClick={() => {
+                      if (calendarMode !== 'archive' && onChangeCalendarMode) {
+                        onChangeCalendarMode('archive');
+                      }
+                      setSelectedDateStr(mCand.date);
+                      setSelectedAgendaId(mCand.id);
+                      const [y, m] = mCand.date.split('-').map(Number);
+                      if (y && m) setCurrentMonthDate(new Date(y, m - 1, 1));
+                    }}
+                    className="w-full p-2 border border-slate-200 hover:border-[#34c759] hover:bg-emerald-50/40 rounded-xl flex items-center gap-3 text-left transition"
+                  >
+                    <div className="w-12 h-12 rounded-lg border border-slate-300 bg-slate-50 flex flex-col items-center justify-center shrink-0">
+                      <span className="text-[9px] font-bold text-emerald-700 uppercase">FIX</span>
+                      <span className="text-sm font-black text-black leading-none">
+                        {mCand.date.split('-')[2]}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-extrabold text-black font-mono">
+                        {formattedShortDate}
+                      </p>
+                      <p className="text-xs font-semibold text-slate-700 truncate">
+                        {mCand.label || mRoom.name}
+                      </p>
+                      {mCand.startTime && (
+                        <p className="text-[10px] text-slate-400">{formatTimeRange(mCand)}</p>
+                      )}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400 text-center py-4">
+                Belum ada Fixed Meeting yang disetujui.
+              </p>
+            )}
+          </div>
+
+          {/* Card 3: Selected Agenda Detail / Voting / Archive Actions */}
+          <div className="bg-white rounded-2xl border border-slate-300/90 shadow-xs p-4 sm:p-5 space-y-4">
           <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
             <h2 className="text-xs font-black text-slate-900 tracking-wider uppercase flex items-center gap-2">
               {calendarMode === 'voting' ? (
@@ -1772,6 +1927,7 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
               )}
             </div>
           )}
+          </div>
         </div>
       </div>
 
