@@ -1771,35 +1771,35 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                   {isAdminForSelectedEntry && (
                     <div className="pt-2 border-t border-slate-100 space-y-2">
                       <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                        Aksi Admin Room
+                        Aksi Admin Community
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => setApproveTarget(activeAgendaEntry)}
-                        className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-xs font-bold rounded-xl shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition"
-                      >
-                        <ShieldCheck className="w-4 h-4" />
-                        <span>Setujui Jadwal (YAY!)</span>
-                      </button>
-
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => setRescheduleTarget(activeAgendaEntry)}
-                          className="py-2 px-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+                          onClick={() => setApproveTarget(activeAgendaEntry)}
+                          className="py-2.5 px-3 bg-[#22c55e] hover:bg-emerald-600 active:scale-[0.98] text-white text-xs font-bold rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition"
                         >
-                          <CalendarClock className="w-3.5 h-3.5" />
-                          <span>Undur Jadwal</span>
+                          <ShieldCheck className="w-4 h-4" />
+                          <span>Setujui</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setCancelTarget(activeAgendaEntry)}
-                          className="py-2 px-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+                          className="py-2.5 px-3 bg-[#ef4444] hover:bg-rose-600 active:scale-[0.98] text-white text-xs font-bold rounded-xl shadow-sm flex items-center justify-center gap-1.5 transition"
                         >
-                          <Ban className="w-3.5 h-3.5" />
-                          <span>Batalkan Voting</span>
+                          <Ban className="w-4 h-4" />
+                          <span>Tolak</span>
                         </button>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setRescheduleTarget(activeAgendaEntry)}
+                        className="w-full py-2 px-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+                      >
+                        <CalendarClock className="w-3.5 h-3.5" />
+                        <span>Undur Jadwal</span>
+                      </button>
                     </div>
                   )}
                 </>

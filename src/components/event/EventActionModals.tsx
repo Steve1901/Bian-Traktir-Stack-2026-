@@ -187,7 +187,7 @@ export const CancelEventModal: React.FC<CancelEventModalProps> = ({
             </div>
             <div>
               <h3 className="font-bold text-slate-900 text-sm">
-                {isApproved ? 'Batalkan Acara Terjadwal' : 'Batalkan Voting'}
+                {isApproved ? 'Batalkan Acara Terjadwal' : 'Tolak / Batalkan Jadwal'}
               </h3>
               <p className="text-[11px] text-slate-500">
                 {isApproved
@@ -271,7 +271,7 @@ export const CancelEventModal: React.FC<CancelEventModalProps> = ({
               className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-md shadow-rose-600/20 flex items-center gap-1.5 transition active:scale-95"
             >
               <Ban className="w-3.5 h-3.5" />
-              <span>{isApproved ? 'Ya, Batalkan Acara' : 'Ya, Batalkan Voting'}</span>
+              <span>{isApproved ? 'Ya, Batalkan Acara' : 'Ya, Tolak Jadwal'}</span>
             </button>
           </div>
         </form>
