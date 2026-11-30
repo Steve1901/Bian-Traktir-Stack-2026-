@@ -268,14 +268,13 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
     return agendasOnSelectedDate[0];
   }, [agendasOnSelectedDate, selectedAgendaId]);
 
-  // Admin checks
+  // Admin checks (Admin only manages approval/rejection/reschedule & members/criteria;
+  // everyone can propose schedules & open voting)
   const isCurrentRoomAdmin = !isAllMode && isRoomAdmin(activeUser, room);
   const isAdminForSelectedEntry = activeAgendaEntry
     ? isRoomAdmin(activeUser, activeAgendaEntry.room)
     : isCurrentRoomAdmin;
-  const canCreateAgenda = isAllMode
-    ? allRooms.some((r) => isRoomAdmin(activeUser, r))
-    : isCurrentRoomAdmin;
+  const canCreateAgenda = isAllMode ? allRooms.length > 0 : Boolean(room);
 
   // Draft voting state
   const [draftVote, setDraftVote] = useState<VoteStatus | null>(null);
@@ -457,17 +456,12 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
     setTimeout(() => setCopiedBroadcast(false), 2000);
   };
 
-  // Inline full-day scheduling handlers (no popup)
-  const adminRooms = useMemo(
-    () => allRooms.filter((r) => isRoomAdmin(activeUser, r)),
-    [allRooms, activeUser]
-  );
-
+  // Inline full-day scheduling handlers (no popup, available for all members)
   const startInlineCreate = (dateOverride?: string) => {
     if (dateOverride) {
       setSelectedDateStr(dateOverride);
     }
-    const defaultRoom = room || adminRooms[0] || allRooms[0] || null;
+    const defaultRoom = room || allRooms[0] || null;
     setInlineCommunityToken(defaultRoom?.token || '');
     setInlineTitle('');
     setIsEditingTitle(false);
@@ -479,7 +473,7 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
     e.preventDefault();
     if (!inlineTitle.trim() || !selectedDateStr) return;
 
-    const targetToken = inlineCommunityToken || room?.token || adminRooms[0]?.token;
+    const targetToken = inlineCommunityToken || room?.token || allRooms[0]?.token;
     if (!targetToken) return;
 
     const created = storageService.addAgenda(targetToken, {
@@ -1152,13 +1146,13 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                 </button>
               </div>
 
-              {isAllMode && adminRooms.length > 1 && (
+              {isAllMode && allRooms.length > 1 && (
                 <select
-                  value={inlineCommunityToken || adminRooms[0]?.token || ''}
+                  value={inlineCommunityToken || allRooms[0]?.token || ''}
                   onChange={(e) => setInlineCommunityToken(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0088ff] outline-none"
                 >
-                  {adminRooms.map((r) => (
+                  {allRooms.map((r) => (
                     <option key={r.token} value={r.token}>
                       {r.name}
                     </option>
@@ -1250,8 +1244,8 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                     )}
                   </div>
 
-                  {/* Admin-only Inline Edit / Delete */}
-                  {isAdminForSelectedEntry && (
+                  {/* Inline Edit (all members during voting, or admin) & Delete (admin only) */}
+                  {(isAdminForSelectedEntry || activeAgendaEntry.status === 'voting') && (
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
@@ -1261,14 +1255,16 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteAgenda(activeAgendaEntry)}
-                        title="Hapus Permanen"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white border border-transparent hover:border-slate-200 transition"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {isAdminForSelectedEntry && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAgenda(activeAgendaEntry)}
+                          title="Hapus Permanen"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white border border-transparent hover:border-slate-200 transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1732,17 +1728,17 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
 
               {canCreateAgenda && (
                 <form onSubmit={handleCreateInlineAgenda} className="space-y-2.5 pt-1">
-                  {isAllMode && adminRooms.length > 1 && (
+                  {isAllMode && allRooms.length > 1 && (
                     <div>
                       <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
                         Community
                       </label>
                       <select
-                        value={inlineCommunityToken || adminRooms[0]?.token || ''}
+                        value={inlineCommunityToken || allRooms[0]?.token || ''}
                         onChange={(e) => setInlineCommunityToken(e.target.value)}
                         className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0088ff] outline-none"
                       >
-                        {adminRooms.map((r) => (
+                        {allRooms.map((r) => (
                           <option key={r.token} value={r.token}>
                             {r.name}
                           </option>
