@@ -7,7 +7,6 @@ import {
   Copy,
   Menu,
   X,
-  RotateCcw,
   CheckCircle2,
   Building2,
   Shield,
@@ -16,7 +15,7 @@ import {
   Layers,
 } from 'lucide-react';
 import type { Room, Member } from '../../types';
-import { getEffectiveAgendaStatus } from '../../lib/rankingEngine';
+import { getEffectiveAgendaStatus, isRoomAdmin } from '../../lib/rankingEngine';
 
 export type NavTab = 'calendar' | 'admin' | 'members';
 
@@ -31,7 +30,6 @@ interface NavbarProps {
   onSelectUser: (member: Member) => void;
   onOpenCreateModal: () => void;
   onOpenJoinModal: () => void;
-  onResetDemo: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -45,7 +43,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSelectUser,
   onOpenCreateModal,
   onOpenJoinModal,
-  onResetDemo,
 }) => {
   const [profileOpen, setProfileOpen] = useState(false);
   const [communitiesOpen, setCommunitiesOpen] = useState(false);
@@ -56,6 +53,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const communitiesRef = useRef<HTMLDivElement>(null);
 
   const isAllMode = activeToken === 'ALL';
+  const isCurrentRoomAdmin = !isAllMode && isRoomAdmin(activeUser, room);
   const activeVotingCount = React.useMemo(() => {
     if (!room) return 0;
     return room.candidateDates.filter((cd) => getEffectiveAgendaStatus(cd, room) === 'voting')
@@ -227,7 +225,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             )}
           </div>
 
-          {!isAllMode && (
+          {isCurrentRoomAdmin && (
             <button
               type="button"
               onClick={() => onSelectTab('admin')}
@@ -315,8 +313,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ))}
                   </div>
 
-                  <div className="border-t border-slate-100 mt-2 pt-1.5 space-y-1">
-                    {!isAllMode && room && (
+                  {!isAllMode && room && (
+                    <div className="border-t border-slate-100 mt-2 pt-1.5 space-y-1">
                       <button
                         type="button"
                         onClick={handleCopyShareLink}
@@ -329,19 +327,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                         )}
                         <span>{copied ? 'Tautan Tersalin!' : 'Salin Tautan Community'}</span>
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        onResetDemo();
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-50 flex items-center gap-2"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Reset Data Demo</span>
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -382,7 +369,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span>Home / Kalender</span>
             </button>
 
-            {!isAllMode && (
+            {isCurrentRoomAdmin && (
               <button
                 type="button"
                 onClick={() => {
@@ -394,7 +381,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 }`}
               >
                 <ShieldCheck className="w-4 h-4" />
-                <span>Persetujuan Admin</span>
+                <span>Admin</span>
                 {activeVotingCount > 0 && (
                   <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full bg-blue-600 text-white">
                     {activeVotingCount}

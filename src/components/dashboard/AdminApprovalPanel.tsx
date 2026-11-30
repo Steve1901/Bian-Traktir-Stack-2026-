@@ -9,7 +9,6 @@ import {
   CalendarCheck2,
   RotateCcw,
   Archive,
-  Lock,
   CheckCircle2,
   Filter,
   Check,
@@ -149,18 +148,6 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Non-admin read-only notice */}
-      {!isAdmin && (
-        <div className="p-3.5 rounded-[18px] bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5">
-          <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-          <span>
-            <strong>Mode Lihat Saja:</strong> Hanya Admin Community ({room.adminName}) yang dapat
-            menyetujui jadwal, menolak/membatalkan, atau mengundur jadwal. Ganti akun ke Admin
-            melalui menu profil di kanan atas untuk mencoba aksi admin.
-          </span>
-        </div>
-      )}
-
       {/* Always-Visible Kriteria Panel (Clean white card, no header title/purple icon) */}
       <div className="bg-white rounded-[18px] p-5 shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Must-Attend Toggles */}

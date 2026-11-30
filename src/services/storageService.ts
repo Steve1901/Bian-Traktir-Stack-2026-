@@ -1003,15 +1003,36 @@ class StorageService {
     }
   }
 
-  // Active user kept in memory (no localStorage for agenda/session data)
+  // Active user session persisted in localStorage (only session identity, agendas stay in Cloud Firestore)
   public getActiveUser(): Member | null {
     if (this.activeUser) return this.activeUser;
+
+    try {
+      const savedId = window.localStorage.getItem('janjian_active_user_id');
+      if (savedId) {
+        for (const r of this.rooms.values()) {
+          const found = r.members.find((m) => m.id === savedId);
+          if (found) {
+            this.activeUser = found;
+            return found;
+          }
+        }
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+
     const seed = this.getRoomByToken('STACK-ITB') || this.getAllRooms()[0];
     return seed?.members[0] || null;
   }
 
   public setActiveUser(member: Member) {
     this.activeUser = member;
+    try {
+      window.localStorage.setItem('janjian_active_user_id', member.id);
+    } catch {
+      // Ignore storage access errors
+    }
     this.notifyListeners();
   }
 }

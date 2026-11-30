@@ -7,6 +7,7 @@ import {
   getEffectiveAgendaStatus,
   getArchiveLifecycle,
   getLocalDateString,
+  isRoomAdmin,
 } from './lib/rankingEngine';
 import { Navbar, type NavTab } from './components/layout/Navbar';
 import { SharedCalendarView } from './components/calendar/SharedCalendarView';
@@ -18,7 +19,14 @@ export function App() {
   const [activeToken, setActiveToken] = useState<string>(() => {
     const params = new URLSearchParams(window.location.search);
     const urlToken = params.get('token');
-    return urlToken ? urlToken.trim().toUpperCase() : 'STACK-ITB';
+    if (urlToken) return urlToken.trim().toUpperCase();
+    try {
+      const savedToken = window.localStorage.getItem('janjian_active_token');
+      if (savedToken) return savedToken.trim().toUpperCase();
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'STACK-ITB';
   });
   const [room, setRoom] = useState<Room | null>(null);
   const [allRooms, setAllRooms] = useState<Room[]>([]);
@@ -56,12 +64,23 @@ export function App() {
   };
 
   useEffect(() => {
+    try {
+      window.localStorage.setItem('janjian_active_token', activeToken);
+    } catch {
+      // Ignore storage access errors
+    }
     refreshState();
     const unsubscribe = storageService.subscribe(() => {
       refreshState();
     });
     return () => unsubscribe();
   }, [activeToken]);
+
+  useEffect(() => {
+    if (currentTab === 'admin' && (isAllMode || !room || !isRoomAdmin(activeUser, room))) {
+      setCurrentTab('calendar');
+    }
+  }, [currentTab, isAllMode, room, activeUser]);
 
   const tabSummary = useMemo(() => {
     const targetRooms = isAllMode ? allRooms : room ? [room] : [];
@@ -96,8 +115,9 @@ export function App() {
   }, [isAllMode, room, allRooms]);
 
   const handleSelectUser = (member: Member) => {
+    if (activeUser?.id === member.id) return;
     storageService.setActiveUser(member);
-    setActiveUser(member);
+    window.location.reload();
   };
 
   const handleFinalize = (dateId: string, notes: string) => {
@@ -127,13 +147,6 @@ export function App() {
         onSelectUser={handleSelectUser}
         onOpenCreateModal={() => setIsCreateOpen(true)}
         onOpenJoinModal={() => setIsJoinOpen(true)}
-        onResetDemo={() => {
-          void storageService.resetDemoData();
-          setActiveToken('STACK-ITB');
-          setCurrentTab('calendar');
-          setCalendarMode('voting');
-          refreshState();
-        }}
       />
 
       {/* Main Container — Direct into 3-Column Figma Layout (px-7 pt-5 pb-7) */}
@@ -171,7 +184,7 @@ export function App() {
               />
             )}
 
-            {!isAllMode && room && currentTab === 'admin' && (
+            {!isAllMode && room && currentTab === 'admin' && isRoomAdmin(activeUser, room) && (
               <AdminApprovalPanel
                 room={room}
                 activeUser={activeUser}
@@ -259,13 +272,12 @@ export function App() {
             <button
               type="button"
               onClick={() => {
-                void storageService.resetDemoData();
                 setActiveToken('STACK-ITB');
                 refreshState();
               }}
               className="px-4 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold"
             >
-              Buka Community Default (STACK-ITB)
+              Kembali ke Community Utama
             </button>
           </div>
         )}
