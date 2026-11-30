@@ -2,18 +2,16 @@ import React, { useState, useMemo } from 'react';
 import {
   Award,
   CheckCircle,
-  Sliders,
   Star,
   TrendingUp,
-  FileCheck,
-  Tag,
   Ban,
   CalendarClock,
   RotateCcw,
   Archive,
   Lock,
   CheckCircle2,
-  Plus,
+  Filter,
+  Check,
 } from 'lucide-react';
 import type { Room, Member, CandidateDate } from '../../types';
 import {
@@ -25,15 +23,7 @@ import {
   getLocalDateString,
   isRoomAdmin,
 } from '../../lib/rankingEngine';
-import {
-  resolveCategory,
-  hexToRgba,
-  UNCATEGORIZED_ID,
-  UNCATEGORIZED_LABEL,
-  UNCATEGORIZED_COLOR,
-} from '../../lib/categoryColors';
 import { storageService } from '../../services/storageService';
-import { CategoryManagerModal } from '../room/CategoryManagerModal';
 import {
   ApproveEventModal,
   CancelEventModal,
@@ -46,14 +36,15 @@ interface AdminApprovalPanelProps {
   onFinalize: (dateId: string, notes: string) => void;
 }
 
+type ArchiveFilterType = 'all' | 'terjadwal' | 'terlaksana' | 'cancelled';
+
 export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
   room,
   activeUser,
   onFinalize,
 }) => {
-  const [showConfig, setShowConfig] = useState(false);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
-  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [archiveFilter, setArchiveFilter] = useState<ArchiveFilterType>('all');
+  const [archiveFilterOpen, setArchiveFilterOpen] = useState(false);
 
   const [approveTarget, setApproveTarget] = useState<CandidateDate | null>(null);
   const [cancelTarget, setCancelTarget] = useState<CandidateDate | null>(null);
@@ -61,46 +52,56 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
 
   const isAdmin = isRoomAdmin(activeUser, room);
   const todayStr = getLocalDateString();
-  const categories = room.categories || [];
 
-  // Active voting candidates
-  const votingCandidates = useMemo(
-    () => room.candidateDates.filter((cd) => getEffectiveAgendaStatus(cd, room) === 'voting'),
-    [room]
-  );
-
-  // Ranked active voting candidates (optionally filtered by category)
+  // Ranked active voting candidates
   const rankedResults = useMemo(
     () =>
       rankCandidateDates(room, {
         statuses: ['voting'],
-        categoryId: selectedCategoryId,
       }),
-    [room, selectedCategoryId]
+    [room]
   );
 
-  // Archived events (approved + cancelled), sorted newest date first
-  const archivedCandidates = useMemo(() => {
+  // All archived events (approved + cancelled), sorted newest date first
+  const allArchivedCandidates = useMemo(() => {
     return room.candidateDates
-      .filter((cd) => {
-        const status = getEffectiveAgendaStatus(cd, room);
-        if (status === 'voting') return false;
-        if (selectedCategoryId === 'ALL') return true;
-        const cat = resolveCategory(room.categories, cd.categoryId);
-        if (selectedCategoryId === UNCATEGORIZED_ID) return cat.isUncategorized;
-        return !cat.isUncategorized && cat.id === selectedCategoryId;
-      })
+      .filter((cd) => getEffectiveAgendaStatus(cd, room) !== 'voting')
       .sort((a, b) => b.date.localeCompare(a.date));
-  }, [room, selectedCategoryId]);
+  }, [room]);
+
+  const archiveCounts = useMemo(() => {
+    let terjadwal = 0;
+    let terlaksana = 0;
+    let cancelled = 0;
+    allArchivedCandidates.forEach((cd) => {
+      const status = getEffectiveAgendaStatus(cd, room);
+      if (status === 'cancelled') cancelled++;
+      else if (getArchiveLifecycle(cd.date, todayStr) === 'terlaksana') terlaksana++;
+      else terjadwal++;
+    });
+    return {
+      all: allArchivedCandidates.length,
+      terjadwal,
+      terlaksana,
+      cancelled,
+    };
+  }, [allArchivedCandidates, room, todayStr]);
+
+  const filteredArchivedCandidates = useMemo(() => {
+    if (archiveFilter === 'all') return allArchivedCandidates;
+    return allArchivedCandidates.filter((cd) => {
+      const status = getEffectiveAgendaStatus(cd, room);
+      if (archiveFilter === 'cancelled') return status === 'cancelled';
+      if (status !== 'approved') return false;
+      const lifecycle = getArchiveLifecycle(cd.date, todayStr);
+      return lifecycle === archiveFilter;
+    });
+  }, [allArchivedCandidates, archiveFilter, room, todayStr]);
 
   const candidateById = useMemo(
     () => new Map(room.candidateDates.map((cd) => [cd.id, cd])),
     [room.candidateDates]
   );
-
-  const uncategorizedVotingCount = votingCandidates.filter(
-    (cd) => resolveCategory(room.categories, cd.categoryId).isUncategorized
-  ).length;
 
   const handleToggleMustAttend = (memberId: string) => {
     if (!isAdmin) return;
@@ -138,258 +139,143 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
     <div className="space-y-6">
       {/* Non-admin read-only notice */}
       {!isAdmin && (
-        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5">
+        <div className="p-3.5 rounded-[18px] bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2.5">
           <Lock className="w-4 h-4 text-amber-600 shrink-0" />
           <span>
-            <strong>Mode Lihat Saja:</strong> Hanya Admin Room ({room.adminName}) yang dapat
-            mengelola kategori, menyetujui jadwal, membatalkan voting/acara, atau mengundur jadwal.
-            Ganti akun ke Admin melalui menu profil di kiri atas untuk mencoba aksi admin.
+            <strong>Mode Lihat Saja:</strong> Hanya Admin Community ({room.adminName}) yang dapat
+            menyetujui jadwal, menolak/membatalkan, atau mengundur jadwal. Ganti akun ke Admin
+            melalui menu profil di kanan atas untuk mencoba aksi admin.
           </span>
         </div>
       )}
 
-      {/* Admin Control Bar */}
-      <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/80 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
-                <FileCheck className="w-5 h-5" />
-              </span>
-              <h2 className="text-xl font-bold text-slate-900">Dashboard Persetujuan Admin</h2>
-            </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Kelompokkan voting per kategori, evaluasi konsensus otomatis, setujui, undur, atau
-              batalkan jadwal acara.
-            </p>
+      {/* Always-Visible Kriteria Panel (Clean white card, no header title/purple icon) */}
+      <div className="bg-white rounded-[18px] p-5 shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Must-Attend Toggles */}
+        <div className="p-4 bg-[#f8fafc] rounded-2xl border border-[#e2e8f0]">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-bold text-[#0f172a] uppercase tracking-wider flex items-center gap-1.5">
+              <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+              <span>Anggota Wajib (Must-Attend)</span>
+            </span>
+            <span className="text-[11px] font-semibold text-[#94a3b8]">
+              {room.criteria.mustAttendMemberIds.length} dipilih
+            </span>
           </div>
+          <p className="text-[11px] text-[#64748b] mb-3">
+            Tanggal yang tidak dihadiri anggota ini akan otomatis diturunkan peringkatnya.
+          </p>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setIsCategoryModalOpen(true)}
-                className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-xs font-bold text-indigo-700 flex items-center gap-1.5 transition"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Kelola Kategori ({categories.length})</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowConfig(!showConfig)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 transition"
-            >
-              <Sliders className="w-3.5 h-3.5 text-indigo-600" />
-              <span>{showConfig ? 'Sembunyikan Kriteria' : 'Atur Kriteria & Anggota Wajib'}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Category Filter Bar */}
-        <div className="mt-4 flex items-center gap-1.5 flex-wrap">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1 mr-1">
-            <Tag className="w-3.5 h-3.5" />
-            <span>Filter Kategori:</span>
-          </span>
-
-          <button
-            type="button"
-            onClick={() => setSelectedCategoryId('ALL')}
-            className={`px-2.5 py-1 rounded-full text-xs font-bold border transition ${
-              selectedCategoryId === 'ALL'
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-            }`}
-          >
-            Semua ({votingCandidates.length})
-          </button>
-
-          {categories.map((cat) => {
-            const count = votingCandidates.filter((cd) => cd.categoryId === cat.id).length;
-            const isSelected = selectedCategoryId === cat.id;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategoryId(cat.id)}
-                className="px-2.5 py-1 rounded-full text-xs font-bold border transition flex items-center gap-1.5"
-                style={
-                  isSelected
-                    ? { backgroundColor: cat.color, borderColor: cat.color, color: '#ffffff' }
-                    : {
-                        backgroundColor: hexToRgba(cat.color, 0.08),
-                        borderColor: hexToRgba(cat.color, 0.28),
-                        color: cat.color,
-                      }
-                }
-              >
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: isSelected ? '#ffffff' : cat.color }}
-                />
-                <span>
-                  {cat.name} ({count})
-                </span>
-              </button>
-            );
-          })}
-
-          {(uncategorizedVotingCount > 0 || selectedCategoryId === UNCATEGORIZED_ID) && (
-            <button
-              type="button"
-              onClick={() => setSelectedCategoryId(UNCATEGORIZED_ID)}
-              className={`px-2.5 py-1 rounded-full text-xs font-bold border transition flex items-center gap-1.5 ${
-                selectedCategoryId === UNCATEGORIZED_ID
-                  ? 'bg-slate-600 text-white border-slate-600'
-                  : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200/70'
-              }`}
-            >
-              <span
-                className="w-2 h-2 rounded-full"
-                style={{
-                  backgroundColor:
-                    selectedCategoryId === UNCATEGORIZED_ID ? '#ffffff' : UNCATEGORIZED_COLOR,
-                }}
-              />
-              <span>
-                {UNCATEGORIZED_LABEL} ({uncategorizedVotingCount})
-              </span>
-            </button>
-          )}
-        </div>
-
-        {/* Collapsible Config: Must-Attend & Thresholds */}
-        {showConfig && (
-          <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4 animate-in fade-in duration-200">
-            {/* Must-Attend Toggles */}
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                  <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                  <span>Tentukan Anggota Wajib (Must-Attend)</span>
-                </span>
-                <span className="text-[11px] text-slate-500">
-                  {room.criteria.mustAttendMemberIds.length} dipilih
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500 mb-3">
-                Tanggal yang tidak dihadiri anggota ini akan otomatis diturunkan peringkatnya.
-              </p>
-
-              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                {room.members.map((member) => {
-                  const isMust = room.criteria.mustAttendMemberIds.includes(member.id);
-                  return (
-                    <button
-                      key={member.id}
-                      type="button"
-                      disabled={!isAdmin}
-                      onClick={() => handleToggleMustAttend(member.id)}
-                      className={`w-full flex items-center justify-between p-2 rounded-lg text-xs transition border disabled:opacity-60 ${
-                        isMust
-                          ? 'bg-amber-50 border-amber-300 text-amber-900 font-semibold'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
-                      }`}
+          <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+            {room.members.map((member) => {
+              const isMust = room.criteria.mustAttendMemberIds.includes(member.id);
+              return (
+                <button
+                  key={member.id}
+                  type="button"
+                  disabled={!isAdmin}
+                  onClick={() => handleToggleMustAttend(member.id)}
+                  className={`w-full flex items-center justify-between p-2 rounded-xl text-xs transition border disabled:opacity-60 ${
+                    isMust
+                      ? 'bg-amber-50 border-amber-300 text-amber-900 font-semibold'
+                      : 'bg-white border-[#e2e8f0] text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 truncate">
+                    <div
+                      className={`w-6 h-6 rounded-full ${
+                        member.avatarColor || 'bg-slate-400'
+                      } text-white text-[10px] flex items-center justify-center font-bold shrink-0`}
                     >
-                      <div className="flex items-center gap-2 truncate">
-                        <div
-                          className={`w-5 h-5 rounded-full ${
-                            member.avatarColor || 'bg-slate-400'
-                          } text-white text-[9px] flex items-center justify-center font-bold`}
-                        >
-                          {member.name.charAt(0)}
-                        </div>
-                        <span className="truncate">{member.name}</span>
-                      </div>
-                      <span className="flex items-center gap-1 text-[11px]">
-                        {isMust ? (
-                          <>
-                            <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                            <span>Wajib</span>
-                          </>
-                        ) : (
-                          <span className="text-slate-400">Opsional</span>
-                        )}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Turnout Thresholds Adjustment */}
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-              <div className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
-                <TrendingUp className="w-3.5 h-3.5 text-blue-600" />
-                <span>Target &amp; Ambang Batas</span>
-              </div>
-
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-slate-600 font-medium">Ambang Minimal Kehadiran</span>
-                  <span className="font-mono font-bold text-blue-600">
-                    {room.criteria.minTurnoutPercentage}%
+                      {member.name.charAt(0)}
+                    </div>
+                    <span className="truncate">{member.name}</span>
+                  </div>
+                  <span className="flex items-center gap-1 text-[11px] shrink-0">
+                    {isMust ? (
+                      <>
+                        <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                        <span>Wajib</span>
+                      </>
+                    ) : (
+                      <span className="text-slate-400">Opsional</span>
+                    )}
                   </span>
-                </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Turnout Thresholds Adjustment */}
+        <div className="p-4 bg-[#f8fafc] rounded-2xl border border-[#e2e8f0] space-y-3">
+          <div className="text-xs font-bold text-[#0f172a] uppercase tracking-wider flex items-center gap-1.5">
+            <TrendingUp className="w-3.5 h-3.5 text-blue-600" />
+            <span>Target &amp; Ambang Batas</span>
+          </div>
+
+          <div>
+            <div className="flex justify-between text-xs mb-1">
+              <span className="text-slate-600 font-medium">Ambang Minimal Kehadiran</span>
+              <span className="font-mono font-bold text-blue-600">
+                {room.criteria.minTurnoutPercentage}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min="10"
+              max="100"
+              step="5"
+              disabled={!isAdmin}
+              value={room.criteria.minTurnoutPercentage}
+              onChange={(e) =>
+                storageService.updateRoomCriteria(room.token, {
+                  minTurnoutPercentage: Number(e.target.value),
+                })
+              }
+              className="w-full accent-blue-600 h-1.5 bg-slate-200 rounded-lg cursor-pointer disabled:opacity-60"
+            />
+          </div>
+
+          <div className="pt-2 border-t border-[#e2e8f0]">
+            <label className="flex items-center gap-2 cursor-pointer mb-2">
+              <input
+                type="checkbox"
+                disabled={!isAdmin}
+                checked={typeof room.criteria.targetTurnoutPercentage === 'number'}
+                onChange={(e) =>
+                  storageService.updateRoomCriteria(room.token, {
+                    targetTurnoutPercentage: e.target.checked ? 30 : undefined,
+                  })
+                }
+                className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
+              />
+              <span className="text-xs font-medium text-slate-700">
+                Aktifkan Target Kapasitas Tertentu
+              </span>
+            </label>
+
+            {typeof room.criteria.targetTurnoutPercentage === 'number' && (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-600">Target kehadiran:</span>
                 <input
-                  type="range"
+                  type="number"
                   min="10"
                   max="100"
-                  step="5"
                   disabled={!isAdmin}
-                  value={room.criteria.minTurnoutPercentage}
+                  value={room.criteria.targetTurnoutPercentage}
                   onChange={(e) =>
                     storageService.updateRoomCriteria(room.token, {
-                      minTurnoutPercentage: Number(e.target.value),
+                      targetTurnoutPercentage: Number(e.target.value),
                     })
                   }
-                  className="w-full accent-blue-600 h-1.5 bg-slate-200 rounded-lg cursor-pointer disabled:opacity-60"
+                  className="w-16 px-2 py-1 text-xs font-mono font-bold bg-white border border-[#e2e8f0] rounded-lg"
                 />
+                <span className="text-xs text-slate-600">% (venue terbatas)</span>
               </div>
-
-              <div className="pt-2 border-t border-slate-200">
-                <label className="flex items-center gap-2 cursor-pointer mb-2">
-                  <input
-                    type="checkbox"
-                    disabled={!isAdmin}
-                    checked={typeof room.criteria.targetTurnoutPercentage === 'number'}
-                    onChange={(e) =>
-                      storageService.updateRoomCriteria(room.token, {
-                        targetTurnoutPercentage: e.target.checked ? 30 : undefined,
-                      })
-                    }
-                    className="rounded text-blue-600 focus:ring-blue-500 w-4 h-4"
-                  />
-                  <span className="text-xs font-medium text-slate-700">
-                    Aktifkan Target Kapasitas Tertentu
-                  </span>
-                </label>
-
-                {typeof room.criteria.targetTurnoutPercentage === 'number' && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-600">Target kehadiran:</span>
-                    <input
-                      type="number"
-                      min="10"
-                      max="100"
-                      disabled={!isAdmin}
-                      value={room.criteria.targetTurnoutPercentage}
-                      onChange={(e) =>
-                        storageService.updateRoomCriteria(room.token, {
-                          targetTurnoutPercentage: Number(e.target.value),
-                        })
-                      }
-                      className="w-16 px-2 py-1 text-xs font-mono font-bold bg-white border border-slate-200 rounded-lg"
-                    />
-                    <span className="text-xs text-slate-600">% (e.g. venue terbatas)</span>
-                  </div>
-                )}
-              </div>
-            </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
 
       {/* ========================================================= */}
@@ -397,18 +283,18 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
       {/* ========================================================= */}
       <div className="space-y-3">
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+          <h3 className="text-base font-extrabold text-[#0f172a] flex items-center gap-2">
             <Award className="w-4 h-4 text-amber-500" />
             <span>Peringkat Voting Berjalan ({rankedResults.length})</span>
           </h3>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-[#64748b]">
             Urutan teratas adalah rekomendasi paling optimal
           </span>
         </div>
 
         {rankedResults.length === 0 ? (
-          <div className="p-8 text-center bg-white rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
-            Tidak ada voting yang sedang berjalan pada filter kategori ini.
+          <div className="p-8 text-center bg-white rounded-[18px] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] text-xs text-slate-500">
+            Tidak ada voting yang sedang berjalan saat ini.
           </div>
         ) : (
           <div className="space-y-3">
@@ -416,17 +302,11 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
               const isTop = index === 0;
               const candidate = candidateById.get(result.dateId);
               if (!candidate) return null;
-              const cat = resolveCategory(room.categories, candidate.categoryId);
 
               return (
                 <div
                   key={result.dateId}
-                  style={{ borderLeftWidth: '4px', borderLeftColor: cat.color }}
-                  className={`p-4 sm:p-5 rounded-2xl border transition-all ${
-                    isTop
-                      ? 'bg-gradient-to-r from-emerald-50/80 to-blue-50/40 border-emerald-300 shadow-sm ring-1 ring-emerald-400/30'
-                      : 'bg-white border-slate-200'
-                  }`}
+                  className="p-4 sm:p-5 rounded-[18px] bg-white shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] transition-all"
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="flex items-start gap-3.5 min-w-0">
@@ -434,8 +314,8 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
                       <div
                         className={`w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-sm shrink-0 ${
                           isTop
-                            ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/20'
-                            : 'bg-slate-100 text-slate-600'
+                            ? 'bg-[#22c55e] text-white'
+                            : 'bg-[#f1f5f9] text-slate-600'
                         }`}
                       >
                         #{result.rank}
@@ -443,33 +323,18 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
 
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span
-                            className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border"
-                            style={{
-                              backgroundColor: hexToRgba(cat.color, 0.12),
-                              borderColor: hexToRgba(cat.color, 0.3),
-                              color: cat.color,
-                            }}
-                          >
-                            <span
-                              className="w-1.5 h-1.5 rounded-full"
-                              style={{ backgroundColor: cat.color }}
-                            />
-                            <span>{cat.name}</span>
-                          </span>
-
-                          <span className="font-bold text-base text-slate-900">
+                          <span className="font-bold text-base text-[#0f172a]">
                             {result.label || formatDateDisplay(result.date, result.timeSlot)}
                           </span>
 
                           {isTop && result.isRecommended && (
-                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">
                               Rekomendasi Utama
                             </span>
                           )}
 
                           {candidate.rescheduledFrom && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">
                               Diundur dari {formatDateDisplay(candidate.rescheduledFrom)}
                             </span>
                           )}
@@ -482,7 +347,7 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
 
                         {/* Stats line */}
                         <div className="flex items-center gap-3 text-xs text-slate-600 mt-1.5 flex-wrap">
-                          <span className="font-semibold text-slate-800">
+                          <span className="font-semibold text-[#0f172a]">
                             {result.availableCount} / {result.totalMembers} Anggota Hadir (
                             {result.availabilityPercentage}%)
                           </span>
@@ -505,7 +370,7 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
                           {result.reasons.map((reason, rIdx) => (
                             <span
                               key={rIdx}
-                              className="text-[11px] px-2 py-0.5 rounded-md bg-white/80 border border-slate-200/80 text-slate-600"
+                              className="text-[11px] px-2 py-0.5 rounded-md bg-[#f8fafc] border border-[#e2e8f0] text-slate-600"
                             >
                               {reason}
                             </span>
@@ -514,62 +379,35 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
                       </div>
                     </div>
 
-                    {/* Admin Actions Column */}
+                    {/* Admin Actions Column (no "Lainnya" category dropdown) */}
                     {isAdmin && (
-                      <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2 shrink-0">
-                        <div className="flex items-center gap-2">
-                          <select
-                            aria-label="Ubah kategori agenda"
-                            value={candidate.categoryId || ''}
-                            onChange={(e) =>
-                              storageService.assignAgendaCategory(
-                                room.token,
-                                candidate.id,
-                                e.target.value
-                              )
-                            }
-                            className="text-[11px] font-semibold bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-slate-700 outline-none focus:border-blue-500"
-                          >
-                            <option value="">Lainnya</option>
-                            {categories.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </select>
+                      <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => setApproveTarget(candidate)}
+                          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#22c55e] hover:bg-emerald-600 text-white flex items-center gap-1.5 transition active:scale-95"
+                        >
+                          <CheckCircle className="w-3.5 h-3.5" />
+                          <span>Setujui</span>
+                        </button>
 
-                          <button
-                            type="button"
-                            onClick={() => setApproveTarget(candidate)}
-                            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition active:scale-95 shadow-sm ${
-                              isTop
-                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20'
-                                : 'bg-slate-900 hover:bg-slate-800 text-white'
-                            }`}
-                          >
-                            <CheckCircle className="w-3.5 h-3.5" />
-                            <span>Setujui</span>
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCancelTarget(candidate)}
+                          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-[#ef4444] hover:bg-rose-600 text-white flex items-center gap-1.5 transition active:scale-95"
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                          <span>Tolak</span>
+                        </button>
 
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setRescheduleTarget(candidate)}
-                            className="px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-bold flex items-center gap-1 transition"
-                          >
-                            <CalendarClock className="w-3 h-3" />
-                            <span>Undur</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setCancelTarget(candidate)}
-                            className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-bold flex items-center gap-1 transition"
-                          >
-                            <Ban className="w-3 h-3" />
-                            <span>Batalkan Voting</span>
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setRescheduleTarget(candidate)}
+                          className="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold flex items-center gap-1.5 transition"
+                        >
+                          <CalendarClock className="w-3.5 h-3.5" />
+                          <span>Undur</span>
+                        </button>
                       </div>
                     )}
                   </div>
@@ -581,30 +419,87 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
       </div>
 
       {/* ========================================================= */}
-      {/* SECTION 2: ARCHIVED & CANCELLED EVENTS MANAGEMENT         */}
+      {/* SECTION 2: FULL ARSIP WITH FUNNEL FILTER POPOVER          */}
       {/* ========================================================= */}
-      <div className="space-y-3 pt-2 border-t border-slate-200/80">
+      <div className="space-y-3 pt-2">
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <h3 className="text-base font-bold text-slate-800 flex items-center gap-2">
+          <h3 className="text-base font-extrabold text-[#0f172a] flex items-center gap-2">
             <Archive className="w-4 h-4 text-emerald-600" />
-            <span>Arsip Acara &amp; Pembatalan ({archivedCandidates.length})</span>
+            <span>Arsip Acara &amp; Pembatalan ({filteredArchivedCandidates.length})</span>
           </h3>
-          <span className="text-xs text-slate-500">
-            Kelola acara yang sudah disetujui (undur / batalkan) atau pulihkan item dibatalkan
-          </span>
+
+          {/* Funnel Filter Icon + Floating Shadow Popover (no dark overlay) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setArchiveFilterOpen(!archiveFilterOpen)}
+              className={`px-3 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1.5 transition shadow-2xs ${
+                archiveFilterOpen || archiveFilter !== 'all'
+                  ? 'bg-white border-blue-300 text-blue-700'
+                  : 'bg-white border-[#e2e8f0] text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Filter className="w-3.5 h-3.5" />
+              <span>
+                {archiveFilter === 'all'
+                  ? 'Filter Arsip'
+                  : archiveFilter === 'terjadwal'
+                  ? 'Terjadwal'
+                  : archiveFilter === 'terlaksana'
+                  ? 'Terlaksana'
+                  : 'Dibatalkan'}
+              </span>
+            </button>
+
+            {archiveFilterOpen && (
+              <div className="absolute right-0 top-full mt-2 w-52 bg-white border border-[#e2e8f0] rounded-2xl shadow-xl p-2 z-40 animate-in fade-in slide-in-from-top-1 space-y-1">
+                <p className="px-2.5 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Status Arsip
+                </p>
+                {(
+                  [
+                    { id: 'all', label: 'Semua', count: archiveCounts.all },
+                    { id: 'terjadwal', label: 'Terjadwal', count: archiveCounts.terjadwal },
+                    { id: 'terlaksana', label: 'Terlaksana', count: archiveCounts.terlaksana },
+                    { id: 'cancelled', label: 'Dibatalkan', count: archiveCounts.cancelled },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setArchiveFilter(opt.id);
+                      setArchiveFilterOpen(false);
+                    }}
+                    className={`w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition ${
+                      archiveFilter === opt.id
+                        ? 'bg-[#e9f3ff] text-blue-700 font-bold'
+                        : 'text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>
+                      {opt.label} ({opt.count})
+                    </span>
+                    {archiveFilter === opt.id && (
+                      <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        {archivedCandidates.length === 0 ? (
-          <div className="p-6 text-center bg-white rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
+        {filteredArchivedCandidates.length === 0 ? (
+          <div className="p-6 text-center bg-white rounded-[18px] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] text-xs text-slate-400">
             Belum ada acara yang masuk ke Arsip pada filter ini.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {archivedCandidates.map((cd) => {
+            {filteredArchivedCandidates.map((cd) => {
               const status = getEffectiveAgendaStatus(cd, room);
               const lifecycle =
                 status === 'approved' ? getArchiveLifecycle(cd.date, todayStr) : null;
-              const cat = resolveCategory(room.categories, cd.categoryId);
               const availableCount = (room.votes[cd.id] || []).filter(
                 (v) => v.status === 'available'
               ).length;
@@ -612,44 +507,29 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
               return (
                 <div
                   key={cd.id}
-                  style={{ borderLeftWidth: '4px', borderLeftColor: cat.color }}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3"
+                  className="bg-white rounded-[18px] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] p-4 space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
-                          style={{
-                            backgroundColor: hexToRgba(cat.color, 0.12),
-                            color: cat.color,
-                          }}
-                        >
-                          <span
-                            className="w-1.5 h-1.5 rounded-full"
-                            style={{ backgroundColor: cat.color }}
-                          />
-                          <span>{cat.name}</span>
-                        </span>
-
                         {status === 'cancelled' ? (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-100 text-rose-700">
                             {cd.cancelledFrom === 'approved'
                               ? 'Acara Dibatalkan'
-                              : 'Voting Dibatalkan'}
+                              : 'Voting Ditolak / Dibatalkan'}
                           </span>
                         ) : lifecycle === 'terlaksana' ? (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-teal-100 text-teal-800">
                             ✓ Terlaksana
                           </span>
                         ) : (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#22c55e] text-white">
                             Terjadwal
                           </span>
                         )}
 
                         {cd.rescheduledFrom && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">
                             Diundur
                           </span>
                         )}
@@ -659,7 +539,7 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
                         className={`text-sm font-extrabold truncate ${
                           status === 'cancelled'
                             ? 'text-slate-400 line-through'
-                            : 'text-slate-900'
+                            : 'text-[#0f172a]'
                         }`}
                       >
                         {cd.label || room.name}
@@ -674,15 +554,15 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
                   </div>
 
                   {cd.rescheduledFrom && (
-                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-2.5 py-1.5">
                       Diundur dari {formatDateDisplay(cd.rescheduledFrom)}
                       {cd.rescheduleReason ? ` — ${cd.rescheduleReason}` : ''}
                     </p>
                   )}
 
                   {status === 'cancelled' && cd.cancelReason && (
-                    <p className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
-                      Alasan pembatalan: {cd.cancelReason}
+                    <p className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
+                      Alasan: {cd.cancelReason}
                     </p>
                   )}
 
@@ -704,7 +584,7 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
                             className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[11px] font-bold flex items-center gap-1 transition"
                           >
                             <Ban className="w-3.5 h-3.5" />
-                            <span>Batalkan Acara</span>
+                            <span>Batalkan</span>
                           </button>
                           <button
                             type="button"
@@ -755,12 +635,6 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
       </div>
 
       {/* Modals */}
-      <CategoryManagerModal
-        isOpen={isCategoryModalOpen}
-        room={room}
-        onClose={() => setIsCategoryModalOpen(false)}
-      />
-
       <ApproveEventModal
         isOpen={Boolean(approveTarget)}
         room={room}

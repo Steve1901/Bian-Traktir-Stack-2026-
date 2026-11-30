@@ -30,6 +30,7 @@ import {
   MapPin,
   Layers,
   KeyRound,
+  Filter,
 } from 'lucide-react';
 import type {
   Room,
@@ -54,7 +55,6 @@ import {
   resolveCategory,
   hexToRgba,
   UNCATEGORIZED_ID,
-  UNCATEGORIZED_LABEL,
 } from '../../lib/categoryColors';
 import { storageService } from '../../services/storageService';
 import {
@@ -106,7 +106,6 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
   allRooms,
   activeUser,
   calendarMode,
-  tabSummary,
   onChangeCalendarMode,
   onSelectRoom,
   onOpenCreateModal,
@@ -130,6 +129,8 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
   const [tokenCopied, setTokenCopied] = useState(false);
   const [leftCommDropdownOpen, setLeftCommDropdownOpen] = useState(false);
   const [rightPanelView, setRightPanelView] = useState<'fixed' | 'detail'>('fixed');
+  const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
+  const [homeStatusFilter, setHomeStatusFilter] = useState<'all' | 'voting' | 'terjadwal'>('all');
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -146,12 +147,12 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
     return room ? [room] : [];
   }, [isAllMode, room, allRooms]);
 
-  // Approved / Fixed Meetings list across displayed communities (matching Figma "Fixed Meeting" panel)
+  // Approved / Fixed Meetings list across displayed communities (hidden 1 day after hari-H)
   const fixedMeetings = useMemo(() => {
     const list: { room: Room; candidate: CandidateDate; formattedShortDate: string }[] = [];
     displayedRooms.forEach((r) => {
       r.candidateDates.forEach((cd) => {
-        if (getEffectiveAgendaStatus(cd, r) === 'approved') {
+        if (getEffectiveAgendaStatus(cd, r) === 'approved' && cd.date >= todayStr) {
           const [y, m, d] = cd.date.split('-');
           const shortDate = y && m && d ? `${d}/${m}/${y.slice(-2)}` : cd.date;
           list.push({ room: r, candidate: cd, formattedShortDate: shortDate });
@@ -159,7 +160,7 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
       });
     });
     return list.sort((a, b) => a.candidate.date.localeCompare(b.candidate.date));
-  }, [displayedRooms]);
+  }, [displayedRooms, todayStr]);
 
   // Filter states
   const [selectedCategoryKey, setSelectedCategoryKey] = useState<string>('ALL');
@@ -216,60 +217,24 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
     return entries;
   }, [displayedRooms, todayStr]);
 
-  // Step 1: Filter by calendarMode prop ('voting' vs 'archive')
+  // Home shows active voting + upcoming scheduled (approved) events;
+  // completed events (date < todayStr, i.e., 1 day after hari-H) & cancelled events live in Admin Archive.
   const modeEntries = useMemo(() => {
-    if (calendarMode === 'voting') {
-      return allEntries.filter((e) => e.status === 'voting');
+    const homeBase = allEntries.filter(
+      (e) =>
+        e.status === 'voting' ||
+        (e.status === 'approved' && e.candidate.date >= todayStr)
+    );
+    if (homeStatusFilter === 'voting') {
+      return homeBase.filter((e) => e.status === 'voting');
     }
-    return allEntries.filter((e) => e.status === 'approved' || e.status === 'cancelled');
-  }, [allEntries, calendarMode]);
-
-  // Build Category Chips (single room uses exact category.id; ALL mode groups by category name)
-  const categoryChips = useMemo(() => {
-    if (!isAllMode && room) {
-      const chips = (room.categories || []).map((cat) => ({
-        key: cat.id,
-        name: cat.name,
-        color: cat.color,
-        count: modeEntries.filter(
-          (e) => !e.category.isUncategorized && e.category.id === cat.id
-        ).length,
-      }));
-      const uncategorizedCount = modeEntries.filter((e) => e.category.isUncategorized).length;
-      return { chips, uncategorizedCount };
+    if (homeStatusFilter === 'terjadwal') {
+      return homeBase.filter((e) => e.status === 'approved');
     }
+    return homeBase;
+  }, [allEntries, todayStr, homeStatusFilter]);
 
-    // ALL mode: aggregate distinct category names across communities
-    const byName = new Map<string, { key: string; name: string; color: string; count: number }>();
-    allRooms.forEach((r) => {
-      (r.categories || []).forEach((cat) => {
-        const key = `NAME::${cat.name.toLowerCase()}`;
-        if (!byName.has(key)) {
-          byName.set(key, { key, name: cat.name, color: cat.color, count: 0 });
-        }
-      });
-    });
-    modeEntries.forEach((e) => {
-      if (!e.category.isUncategorized) {
-        const key = `NAME::${e.category.name.toLowerCase()}`;
-        const existing = byName.get(key);
-        if (existing) {
-          existing.count += 1;
-        } else {
-          byName.set(key, {
-            key,
-            name: e.category.name,
-            color: e.category.color,
-            count: 1,
-          });
-        }
-      }
-    });
-    const uncategorizedCount = modeEntries.filter((e) => e.category.isUncategorized).length;
-    return { chips: Array.from(byName.values()), uncategorizedCount };
-  }, [isAllMode, room, allRooms, modeEntries]);
-
-  // Step 2: Filter by selected category chip
+  // Step 2: Filter by selected category chip (if set)
   const categoryFilteredEntries = useMemo(() => {
     if (selectedCategoryKey === 'ALL') return modeEntries;
     if (selectedCategoryKey === UNCATEGORIZED_ID) {
@@ -285,24 +250,6 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
       (e) => !e.category.isUncategorized && e.category.id === selectedCategoryKey
     );
   }, [modeEntries, selectedCategoryKey]);
-
-  // Archive sub-filter counts (derived purely from date comparison + cancelled status)
-  const archiveCounts = useMemo(() => {
-    let terjadwal = 0;
-    let terlaksana = 0;
-    let cancelled = 0;
-    categoryFilteredEntries.forEach((e) => {
-      if (e.status === 'cancelled') cancelled++;
-      else if (e.archiveLifecycle === 'terlaksana') terlaksana++;
-      else terjadwal++;
-    });
-    return {
-      all: categoryFilteredEntries.length,
-      terjadwal,
-      terlaksana,
-      cancelled,
-    };
-  }, [categoryFilteredEntries]);
 
   // Step 3: Apply archive sub-filter when in archive mode
   const filteredEntries = useMemo(() => {
@@ -829,28 +776,7 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
 
             <div className="space-y-[10px] max-h-[460px] overflow-y-auto pr-0.5">
               {panelMembers.map((member) => {
-                const mVote = activeAgendaEntry
-                  ? activeVotes.find((v) => v.memberId === member.id)
-                  : null;
                 const isCurrentUser = activeUser?.id === member.id;
-
-                let dotColor = 'bg-[#22c55e]';
-                let dotTitle = 'Active';
-                if (activeAgendaEntry) {
-                  if (mVote?.status === 'available') {
-                    dotColor = 'bg-[#22c55e]';
-                    dotTitle = 'Bisa Hadir';
-                  } else if (mVote?.status === 'tentative') {
-                    dotColor = 'bg-[#facc15]';
-                    dotTitle = 'Ragu';
-                  } else if (mVote?.status === 'unavailable') {
-                    dotColor = 'bg-[#ef4444]';
-                    dotTitle = 'Tidak Bisa';
-                  } else {
-                    dotColor = 'bg-[#cbd5e1]';
-                    dotTitle = 'Belum Voting';
-                  }
-                }
 
                 const roleLabel =
                   member.role === 'admin' && member.isMustAttend
@@ -864,7 +790,7 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                 return (
                   <div
                     key={member.id}
-                    className={`rounded-[12px] pl-[10px] pr-[12px] py-[8px] flex items-center justify-between gap-2 transition ${
+                    className={`rounded-[12px] pl-[10px] pr-[12px] py-[8px] flex items-center gap-2 transition ${
                       isCurrentUser
                         ? 'bg-[#e9f3ff]/70 ring-1 ring-blue-200'
                         : 'bg-[#f8fafc] hover:bg-slate-100/80'
@@ -887,11 +813,6 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                         </p>
                       </div>
                     </div>
-
-                    <span
-                      title={dotTitle}
-                      className={`w-[8px] h-[8px] rounded-full shrink-0 ${dotColor}`}
-                    />
                   </div>
                 );
               })}
@@ -960,85 +881,62 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
             </button>
           </div>
 
-          {/* Subtle Inline Controls: Mode Switch (Voting/Arsip) + Category Chips + Actions */}
+          {/* Clean Minimal Controls: Funnel Filter Popover + Hari Ini + Agenda */}
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {/* Mode Toggle */}
-              {onChangeCalendarMode && (
-                <div className="inline-flex items-center p-0.5 bg-[#f1f5f9] rounded-full border border-[#e2e8f0] mr-1">
-                  <button
-                    type="button"
-                    onClick={() => onChangeCalendarMode('voting')}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
-                      calendarMode === 'voting'
-                        ? 'bg-white text-[#0f172a] shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    Voting{tabSummary ? ` (${tabSummary.voting})` : ''}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onChangeCalendarMode('archive')}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
-                      calendarMode === 'archive'
-                        ? 'bg-white text-[#0f172a] shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    Arsip{tabSummary ? ` (${tabSummary.archiveTotal})` : ''}
-                  </button>
-                </div>
-              )}
-
-              {/* Category Chips */}
+            {/* Funnel Filter Icon + Floating Shadow Popover (no dark overlay) */}
+            <div className="relative">
               <button
                 type="button"
-                onClick={() => setSelectedCategoryKey('ALL')}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
-                  selectedCategoryKey === 'ALL'
-                    ? 'bg-[#0f172a] text-white'
-                    : 'bg-[#f1f5f9] text-slate-600 hover:bg-slate-200/70'
+                onClick={() => setFilterPopoverOpen(!filterPopoverOpen)}
+                className={`px-3 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1.5 transition ${
+                  filterPopoverOpen || homeStatusFilter !== 'all'
+                    ? 'bg-[#e9f3ff] border-blue-300 text-blue-700'
+                    : 'bg-[#f8fafc] border-[#e2e8f0] text-slate-600 hover:bg-slate-100'
                 }`}
+                title="Filter kalender"
               >
-                Semua
+                <Filter className="w-3.5 h-3.5" />
+                <span>
+                  {homeStatusFilter === 'all'
+                    ? 'Filter'
+                    : homeStatusFilter === 'voting'
+                    ? 'Sedang Divoting'
+                    : 'Terjadwal'}
+                </span>
               </button>
 
-              {categoryChips.chips.map((chip) => {
-                const isSel = selectedCategoryKey === chip.key;
-                return (
-                  <button
-                    key={chip.key}
-                    type="button"
-                    onClick={() => setSelectedCategoryKey(chip.key)}
-                    className="px-2.5 py-1 rounded-full text-[11px] font-bold transition flex items-center gap-1"
-                    style={
-                      isSel
-                        ? { backgroundColor: chip.color, color: '#ffffff' }
-                        : {
-                            backgroundColor: hexToRgba(chip.color, 0.1),
-                            color: chip.color,
-                          }
-                    }
-                  >
-                    <span>{chip.name}</span>
-                  </button>
-                );
-              })}
-
-              {(categoryChips.uncategorizedCount > 0 ||
-                selectedCategoryKey === UNCATEGORIZED_ID) && (
-                <button
-                  type="button"
-                  onClick={() => setSelectedCategoryKey(UNCATEGORIZED_ID)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-bold transition ${
-                    selectedCategoryKey === UNCATEGORIZED_ID
-                      ? 'bg-slate-600 text-white'
-                      : 'bg-[#f1f5f9] text-slate-600 hover:bg-slate-200/70'
-                  }`}
-                >
-                  {UNCATEGORIZED_LABEL}
-                </button>
+              {filterPopoverOpen && (
+                <div className="absolute left-0 top-full mt-2 w-52 bg-white border border-[#e2e8f0] rounded-2xl shadow-xl p-2 z-40 animate-in fade-in slide-in-from-top-1 space-y-1">
+                  <p className="px-2.5 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Tampilkan Agenda
+                  </p>
+                  {(
+                    [
+                      { id: 'all', label: 'Semua (Voting & Terjadwal)' },
+                      { id: 'voting', label: 'Sedang Divoting' },
+                      { id: 'terjadwal', label: 'Terjadwal (Approved)' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setHomeStatusFilter(opt.id);
+                        setFilterPopoverOpen(false);
+                      }}
+                      className={`w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition ${
+                        homeStatusFilter === opt.id
+                          ? 'bg-[#e9f3ff] text-blue-700 font-bold'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {homeStatusFilter === opt.id && (
+                        <Check className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      )}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
 
@@ -1046,25 +944,15 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
               <button
                 type="button"
                 onClick={jumpToToday}
-                className="px-2.5 py-1 rounded-full bg-[#f1f5f9] hover:bg-slate-200/70 text-[11px] font-bold text-slate-600 transition"
+                className="px-2.5 py-1.5 rounded-full bg-[#f1f5f9] hover:bg-slate-200/70 text-[11px] font-bold text-slate-600 transition"
               >
                 Hari Ini
               </button>
-              {isCurrentRoomAdmin && room && (
-                <button
-                  type="button"
-                  onClick={() => setIsCategoryModalOpen(true)}
-                  className="px-2.5 py-1 rounded-full bg-[#f1f5f9] hover:bg-slate-200/70 text-[11px] font-bold text-slate-600 flex items-center gap-1 transition"
-                >
-                  <Tag className="w-3 h-3" />
-                  <span className="hidden sm:inline">Kategori</span>
-                </button>
-              )}
               {canCreateAgenda && (
                 <button
                   type="button"
                   onClick={() => openCreateModal(selectedDateStr)}
-                  className="px-3 py-1 rounded-full bg-[#0088ff] hover:bg-[#0070d6] text-white text-[11px] font-bold flex items-center gap-1 transition"
+                  className="px-3 py-1.5 rounded-full bg-[#0088ff] hover:bg-[#0070d6] text-white text-[11px] font-bold flex items-center gap-1 transition"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Agenda</span>
@@ -1072,33 +960,6 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
               )}
             </div>
           </div>
-
-          {/* Archive Sub-Filter pills when in Arsip mode */}
-          {calendarMode === 'archive' && (
-            <div className="flex items-center gap-1.5 flex-wrap">
-              {(
-                [
-                  { id: 'all', label: 'Semua', count: archiveCounts.all },
-                  { id: 'terjadwal', label: 'Terjadwal', count: archiveCounts.terjadwal },
-                  { id: 'terlaksana', label: 'Terlaksana', count: archiveCounts.terlaksana },
-                  { id: 'cancelled', label: 'Dibatalkan', count: archiveCounts.cancelled },
-                ] as const
-              ).map((pill) => (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => setArchiveSubFilter(pill.id)}
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold transition ${
-                    archiveSubFilter === pill.id
-                      ? 'bg-[#0f172a] text-white'
-                      : 'bg-[#f8fafc] text-slate-500 border border-[#e2e8f0] hover:bg-slate-100'
-                  }`}
-                >
-                  {pill.label} ({pill.count})
-                </button>
-              ))}
-            </div>
-          )}
 
           {/* Weekday Headers */}
           <div className="grid grid-cols-7 gap-3 text-center text-[11px] font-bold text-[#94a3b8] uppercase tracking-wider">
@@ -1199,17 +1060,13 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                         Selected
                       </div>
                     ) : primaryEntry ? (
-                      calendarMode === 'voting' ? (
+                      primaryEntry.status === 'approved' ? (
                         <div
                           className={`w-full py-[3px] px-[6px] rounded-[6px] text-[10px] sm:text-[11px] font-bold text-center truncate ${
-                            isSelected
-                              ? 'bg-white/22 text-white'
-                              : pct >= minTurnout
-                              ? 'bg-[#22c55e] text-white'
-                              : 'bg-[#facc15] text-[#0f172a]'
+                            isSelected ? 'bg-white/22 text-white' : 'bg-[#22c55e] text-white'
                           }`}
                         >
-                          {hasVotes ? `${pct}%` : 'Voting'}
+                          Approved
                         </div>
                       ) : primaryEntry.status === 'cancelled' ? (
                         <div
@@ -1222,10 +1079,14 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                       ) : (
                         <div
                           className={`w-full py-[3px] px-[6px] rounded-[6px] text-[10px] sm:text-[11px] font-bold text-center truncate ${
-                            isSelected ? 'bg-white/22 text-white' : 'bg-[#22c55e] text-white'
+                            isSelected
+                              ? 'bg-white/22 text-white'
+                              : pct >= minTurnout
+                              ? 'bg-[#22c55e] text-white'
+                              : 'bg-[#facc15] text-[#0f172a]'
                           }`}
                         >
-                          {primaryEntry.archiveLifecycle === 'terlaksana' ? 'Done' : 'Approved'}
+                          {hasVotes ? `${pct}%` : 'Voting'}
                         </div>
                       )
                     ) : null}
