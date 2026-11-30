@@ -15,13 +15,10 @@ import {
   Save,
   Check,
   Info,
-  Clock,
   Pencil,
   Trash2,
   X,
-  AlignLeft,
   Building2,
-  Tag,
   Ban,
   CalendarClock,
   RotateCcw,
@@ -45,24 +42,17 @@ import type {
 import {
   rankCandidateDates,
   formatDateDisplay,
-  formatTimeRange,
   getEffectiveAgendaStatus,
   getArchiveLifecycle,
   getLocalDateString,
   isRoomAdmin,
 } from '../../lib/rankingEngine';
-import {
-  resolveCategory,
-  hexToRgba,
-  UNCATEGORIZED_ID,
-} from '../../lib/categoryColors';
 import { storageService } from '../../services/storageService';
 import {
   downloadIcsFile,
   getGoogleCalendarUrl,
   buildBroadcastMessage,
 } from '../../lib/calendarExport';
-import { CategoryManagerModal } from '../room/CategoryManagerModal';
 import {
   ApproveEventModal,
   CancelEventModal,
@@ -74,11 +64,8 @@ interface AgendaEntry {
   candidate: CandidateDate;
   status: AgendaStatus;
   archiveLifecycle?: ArchiveLifecycle;
-  category: { id: string; name: string; color: string; isUncategorized: boolean };
   rankInfo?: DateRankingResult;
 }
-
-type ArchiveSubFilter = 'all' | 'terjadwal' | 'terlaksana' | 'cancelled';
 
 interface SharedCalendarViewProps {
   isAllMode: boolean;
@@ -162,10 +149,6 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
     return list.sort((a, b) => a.candidate.date.localeCompare(b.candidate.date));
   }, [displayedRooms, todayStr]);
 
-  // Filter states
-  const [selectedCategoryKey, setSelectedCategoryKey] = useState<string>('ALL');
-  const [archiveSubFilter, setArchiveSubFilter] = useState<ArchiveSubFilter>('all');
-
   // Toast feedback after lifecycle transitions
   const [toast, setToast] = useState<{
     message: string;
@@ -183,16 +166,7 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Reset category filter on room switch, archive sub-filter on mode switch
-  useEffect(() => {
-    setSelectedCategoryKey('ALL');
-  }, [room?.token, isAllMode]);
-
-  useEffect(() => {
-    setArchiveSubFilter('all');
-  }, [calendarMode, room?.token, isAllMode]);
-
-  // Build all entries with resolved status, derived archive lifecycle, category, and attendance stats
+  // Build all entries with resolved status, derived archive lifecycle, and attendance stats
   const allEntries = useMemo<AgendaEntry[]>(() => {
     const entries: AgendaEntry[] = [];
     displayedRooms.forEach((r) => {
@@ -203,13 +177,11 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
 
       r.candidateDates.forEach((cd) => {
         const status = getEffectiveAgendaStatus(cd, r);
-        const category = resolveCategory(r.categories, cd.categoryId);
         entries.push({
           room: r,
           candidate: cd,
           status,
           archiveLifecycle: status === 'approved' ? getArchiveLifecycle(cd.date, todayStr) : undefined,
-          category,
           rankInfo: rankMap.get(cd.id),
         });
       });
@@ -219,7 +191,7 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
 
   // Home shows active voting + upcoming scheduled (approved) events;
   // completed events (date < todayStr, i.e., 1 day after hari-H) & cancelled events live in Admin Archive.
-  const modeEntries = useMemo(() => {
+  const filteredEntries = useMemo(() => {
     const homeBase = allEntries.filter(
       (e) =>
         e.status === 'voting' ||
@@ -233,36 +205,6 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
     }
     return homeBase;
   }, [allEntries, todayStr, homeStatusFilter]);
-
-  // Step 2: Filter by selected category chip (if set)
-  const categoryFilteredEntries = useMemo(() => {
-    if (selectedCategoryKey === 'ALL') return modeEntries;
-    if (selectedCategoryKey === UNCATEGORIZED_ID) {
-      return modeEntries.filter((e) => e.category.isUncategorized);
-    }
-    if (selectedCategoryKey.startsWith('NAME::')) {
-      const targetName = selectedCategoryKey.slice(6);
-      return modeEntries.filter(
-        (e) => !e.category.isUncategorized && e.category.name.toLowerCase() === targetName
-      );
-    }
-    return modeEntries.filter(
-      (e) => !e.category.isUncategorized && e.category.id === selectedCategoryKey
-    );
-  }, [modeEntries, selectedCategoryKey]);
-
-  // Step 3: Apply archive sub-filter when in archive mode
-  const filteredEntries = useMemo(() => {
-    if (calendarMode !== 'archive' || archiveSubFilter === 'all') {
-      return categoryFilteredEntries;
-    }
-    if (archiveSubFilter === 'cancelled') {
-      return categoryFilteredEntries.filter((e) => e.status === 'cancelled');
-    }
-    return categoryFilteredEntries.filter(
-      (e) => e.status === 'approved' && e.archiveLifecycle === archiveSubFilter
-    );
-  }, [calendarMode, archiveSubFilter, categoryFilteredEntries]);
 
   // Group filtered entries by date 'YYYY-MM-DD'
   const agendasByDateStr = useMemo(() => {
@@ -283,7 +225,7 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
   const [selectedDateStr, setSelectedDateStr] = useState<string>(todayStr);
   const [selectedAgendaId, setSelectedAgendaId] = useState<string | null>(null);
 
-  // Auto-focus a relevant agenda when switching room, calendarMode, or category filter
+  // Auto-focus a relevant agenda when switching room or filter
   useEffect(() => {
     const existingOnCurrent = agendasByDateStr.get(selectedDateStr);
     if (existingOnCurrent && existingOnCurrent.length > 0) {
@@ -313,7 +255,7 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
         setCurrentMonthDate(new Date(y, m - 1, 1));
       }
     }
-  }, [room?.token, isAllMode, calendarMode, selectedCategoryKey, archiveSubFilter, filteredEntries.length]);
+  }, [room?.token, isAllMode, homeStatusFilter, filteredEntries.length]);
 
   const agendasOnSelectedDate = agendasByDateStr.get(selectedDateStr) || [];
 
@@ -341,23 +283,17 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
   const [isSavedFeedback, setIsSavedFeedback] = useState(false);
   const [copiedBroadcast, setCopiedBroadcast] = useState(false);
 
-  // Modals state
-  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  // Modals state (lifecycle actions only — no create/edit popup)
   const [approveTarget, setApproveTarget] = useState<AgendaEntry | null>(null);
   const [cancelTarget, setCancelTarget] = useState<AgendaEntry | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<AgendaEntry | null>(null);
 
-  // Agenda CRUD Modal state
-  const [crudModalOpen, setCrudModalOpen] = useState(false);
-  const [crudMode, setCrudMode] = useState<'create' | 'edit'>('create');
-  const [editingEntry, setEditingEntry] = useState<AgendaEntry | null>(null);
-  const [formCommunityToken, setFormCommunityToken] = useState<string>('');
-  const [formTitle, setFormTitle] = useState('');
-  const [formCategoryId, setFormCategoryId] = useState('');
-  const [formDate, setFormDate] = useState('');
-  const [formStartTime, setFormStartTime] = useState('14:00');
-  const [formEndTime, setFormEndTime] = useState('16:00');
-  const [formDescription, setFormDescription] = useState('');
+  // Inline full-day agenda create & title edit state (right sidebar)
+  const [isCreatingInline, setIsCreatingInline] = useState(false);
+  const [inlineTitle, setInlineTitle] = useState('');
+  const [inlineCommunityToken, setInlineCommunityToken] = useState<string>('');
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [editTitleValue, setEditTitleValue] = useState('');
 
   const activeVotes = activeAgendaEntry
     ? activeAgendaEntry.room.votes[activeAgendaEntry.candidate.id] || []
@@ -521,92 +457,62 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
     setTimeout(() => setCopiedBroadcast(false), 2000);
   };
 
-  // CRUD handlers
+  // Inline full-day scheduling handlers (no popup)
   const adminRooms = useMemo(
     () => allRooms.filter((r) => isRoomAdmin(activeUser, r)),
     [allRooms, activeUser]
   );
 
-  const formTargetRoom = useMemo(() => {
-    if (crudMode === 'edit' && editingEntry) return editingEntry.room;
-    if (!isAllMode && room) return room;
-    return allRooms.find((r) => r.token === formCommunityToken) || adminRooms[0] || allRooms[0] || null;
-  }, [crudMode, editingEntry, isAllMode, room, allRooms, formCommunityToken, adminRooms]);
-
-  const openCreateModal = (dateOverride?: string) => {
-    setCrudMode('create');
-    setEditingEntry(null);
+  const startInlineCreate = (dateOverride?: string) => {
+    if (dateOverride) {
+      setSelectedDateStr(dateOverride);
+    }
     const defaultRoom = room || adminRooms[0] || allRooms[0] || null;
-    setFormCommunityToken(defaultRoom?.token || '');
-    setFormTitle('');
-    // Pre-select active category filter if creating within a single room's category filter
-    if (
-      !isAllMode &&
-      selectedCategoryKey !== 'ALL' &&
-      selectedCategoryKey !== UNCATEGORIZED_ID
-    ) {
-      setFormCategoryId(selectedCategoryKey);
-    } else {
-      setFormCategoryId('');
-    }
-    setFormDate(dateOverride || selectedDateStr);
-    setFormStartTime('14:00');
-    setFormEndTime('16:00');
-    setFormDescription('');
-    setCrudModalOpen(true);
+    setInlineCommunityToken(defaultRoom?.token || '');
+    setInlineTitle('');
+    setIsEditingTitle(false);
+    setIsCreatingInline(true);
+    setRightPanelView('detail');
   };
 
-  const openEditModal = (entry: AgendaEntry) => {
-    setCrudMode('edit');
-    setEditingEntry(entry);
-    setFormCommunityToken(entry.room.token);
-    setFormTitle(entry.candidate.label || '');
-    setFormCategoryId(entry.candidate.categoryId || '');
-    setFormDate(entry.candidate.date);
-    setFormStartTime(entry.candidate.startTime || '');
-    setFormEndTime(entry.candidate.endTime || '');
-    setFormDescription(entry.candidate.description || '');
-    setCrudModalOpen(true);
-  };
-
-  const handleSaveAgendaForm = (e: React.FormEvent) => {
+  const handleCreateInlineAgenda = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formTitle.trim() || !formDate) return;
+    if (!inlineTitle.trim() || !selectedDateStr) return;
 
-    if (crudMode === 'create') {
-      const targetToken = formCommunityToken || room?.token || adminRooms[0]?.token;
-      if (!targetToken) return;
-      const created = storageService.addAgenda(targetToken, {
-        date: formDate,
-        startTime: formStartTime || undefined,
-        endTime: formEndTime || undefined,
-        label: formTitle.trim(),
-        description: formDescription.trim(),
-        categoryId: formCategoryId || undefined,
-      });
-      if (created) {
-        if (calendarMode === 'archive' && onChangeCalendarMode) {
-          onChangeCalendarMode('voting');
-        }
-        setSelectedDateStr(created.date);
-        setSelectedAgendaId(created.id);
-        const [y, m] = created.date.split('-').map(Number);
-        if (y && m) setCurrentMonthDate(new Date(y, m - 1, 1));
+    const targetToken = inlineCommunityToken || room?.token || adminRooms[0]?.token;
+    if (!targetToken) return;
+
+    const created = storageService.addAgenda(targetToken, {
+      date: selectedDateStr,
+      label: inlineTitle.trim(),
+      description: '',
+    });
+
+    if (created) {
+      if (calendarMode === 'archive' && onChangeCalendarMode) {
+        onChangeCalendarMode('voting');
       }
-    } else if (crudMode === 'edit' && editingEntry) {
-      storageService.updateAgenda(editingEntry.room.token, editingEntry.candidate.id, {
-        date: formDate,
-        startTime: formStartTime || undefined,
-        endTime: formEndTime || undefined,
-        label: formTitle.trim(),
-        description: formDescription.trim(),
-        categoryId: formCategoryId,
-      });
-      setSelectedDateStr(formDate);
-      setSelectedAgendaId(editingEntry.candidate.id);
+      setSelectedDateStr(created.date);
+      setSelectedAgendaId(created.id);
+      const [y, m] = created.date.split('-').map(Number);
+      if (y && m) setCurrentMonthDate(new Date(y, m - 1, 1));
+      setInlineTitle('');
+      setIsCreatingInline(false);
     }
+  };
 
-    setCrudModalOpen(false);
+  const startInlineEditTitle = (entry: AgendaEntry) => {
+    setEditTitleValue(entry.candidate.label || '');
+    setIsEditingTitle(true);
+  };
+
+  const handleSaveInlineTitle = (e: React.FormEvent, entry: AgendaEntry) => {
+    e.preventDefault();
+    if (!editTitleValue.trim()) return;
+    storageService.updateAgenda(entry.room.token, entry.candidate.id, {
+      label: editTitleValue.trim(),
+    });
+    setIsEditingTitle(false);
   };
 
   const handleDeleteAgenda = (entry: AgendaEntry) => {
@@ -951,7 +857,7 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
               {canCreateAgenda && (
                 <button
                   type="button"
-                  onClick={() => openCreateModal(selectedDateStr)}
+                  onClick={() => startInlineCreate(selectedDateStr)}
                   className="px-3 py-1.5 rounded-full bg-[#0088ff] hover:bg-[#0070d6] text-white text-[11px] font-bold flex items-center gap-1 transition"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -1019,11 +925,13 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                   onClick={() => {
                     setSelectedDateStr(dateStr);
                     setSelectedAgendaId(entriesOnDay[0]?.candidate.id || null);
+                    setIsCreatingInline(false);
+                    setIsEditingTitle(false);
                     setRightPanelView('detail');
                   }}
                   className={`min-h-[86px] sm:min-h-[104px] rounded-[12px] border p-[10px] text-left flex flex-col justify-between transition-all duration-150 relative overflow-hidden ${tileCls}`}
                 >
-                  {/* Top Row: Day Number + Category Dots */}
+                  {/* Top Row: Day Number + Multi-agenda count */}
                   <div className="flex items-start justify-between w-full gap-1">
                     <span
                       className={`text-[15px] sm:text-[16px] font-bold leading-none ${
@@ -1035,21 +943,10 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                       {dayNum}
                     </span>
 
-                    {entriesOnDay.length > 0 && (
-                      <div className="flex items-center gap-0.5 flex-wrap justify-end">
-                        {entriesOnDay.slice(0, 2).map((e) => (
-                          <span
-                            key={e.candidate.id}
-                            className="w-2 h-2 rounded-full ring-1 ring-white/50"
-                            style={{ backgroundColor: e.category.color }}
-                          />
-                        ))}
-                        {entriesOnDay.length > 2 && (
-                          <span className="text-[9px] font-bold text-white/90">
-                            +{entriesOnDay.length - 2}
-                          </span>
-                        )}
-                      </div>
+                    {entriesOnDay.length > 1 && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-white/20 text-white">
+                        +{entriesOnDay.length - 1}
+                      </span>
                     )}
                   </div>
 
@@ -1170,9 +1067,6 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                             <p className="text-[13px] font-semibold text-[#475569] truncate mt-0.5">
                               {mCand.label || mRoom.name}
                             </p>
-                            <p className="text-[11px] font-normal text-[#94a3b8] mt-0.5">
-                              {formatTimeRange(mCand)}
-                            </p>
                           </div>
                         </button>
                       );
@@ -1226,10 +1120,10 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                     <span>Fixed Meeting</span>
                   </button>
 
-                  {canCreateAgenda && (
+                  {canCreateAgenda && activeAgendaEntry && (
                     <button
                       type="button"
-                      onClick={() => openCreateModal(selectedDateStr)}
+                      onClick={() => startInlineCreate(selectedDateStr)}
                       className="px-2.5 py-1 rounded-full bg-[#0088ff] hover:bg-[#0070d6] text-white text-[11px] font-bold flex items-center gap-1 transition"
                     >
                       <Plus className="w-3.5 h-3.5" />
@@ -1237,6 +1131,60 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                     </button>
                   )}
                 </div>
+
+          {/* Inline Full-Day Create Form when adding another agenda on an occupied date */}
+          {isCreatingInline && canCreateAgenda && activeAgendaEntry && (
+            <form
+              onSubmit={handleCreateInlineAgenda}
+              className="p-3.5 bg-[#f8fafc] border border-blue-200 rounded-2xl space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-[#0f172a]">
+                  Jadwal Baru • {formatDateDisplay(selectedDateStr)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsCreatingInline(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-white transition"
+                  title="Tutup"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {isAllMode && adminRooms.length > 1 && (
+                <select
+                  value={inlineCommunityToken || adminRooms[0]?.token || ''}
+                  onChange={(e) => setInlineCommunityToken(e.target.value)}
+                  className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0088ff] outline-none"
+                >
+                  {adminRooms.map((r) => (
+                    <option key={r.token} value={r.token}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <input
+                type="text"
+                required
+                autoFocus
+                placeholder="Judul jadwal (Fullday)..."
+                value={inlineTitle}
+                onChange={(e) => setInlineTitle(e.target.value)}
+                className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0088ff] outline-none"
+              />
+
+              <button
+                type="submit"
+                className="w-full py-2 px-3 bg-[#0088ff] hover:bg-[#0070d6] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Adakan Jadwal</span>
+              </button>
+            </form>
+          )}
 
           {/* Multiple agenda switcher when selected date has >1 agenda */}
           {agendasOnSelectedDate.length > 1 && (
@@ -1247,17 +1195,16 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                   <button
                     key={entry.candidate.id}
                     type="button"
-                    onClick={() => setSelectedAgendaId(entry.candidate.id)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 border transition flex items-center gap-1.5 ${
+                    onClick={() => {
+                      setSelectedAgendaId(entry.candidate.id);
+                      setIsEditingTitle(false);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 border transition ${
                       isActive
                         ? 'bg-blue-50 border-blue-300 text-blue-700'
                         : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
                     }`}
                   >
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: entry.category.color }}
-                    />
                     <span>{entry.candidate.label || 'Agenda'}</span>
                   </button>
                 );
@@ -1268,27 +1215,11 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
           {/* Selected Agenda Detail Card */}
           {activeAgendaEntry ? (
             <div className="space-y-4">
-              {/* Top Card: Category, Status Badge, Date, Time, Description, Edit/Delete */}
+              {/* Top Card: Status Badge, Date, Inline Title Edit/Delete */}
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
                 {/* Badges Row */}
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    {/* Category Badge */}
-                    <span
-                      className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border"
-                      style={{
-                        backgroundColor: hexToRgba(activeAgendaEntry.category.color, 0.12),
-                        borderColor: hexToRgba(activeAgendaEntry.category.color, 0.3),
-                        color: activeAgendaEntry.category.color,
-                      }}
-                    >
-                      <span
-                        className="w-1.5 h-1.5 rounded-full"
-                        style={{ backgroundColor: activeAgendaEntry.category.color }}
-                      />
-                      <span>{activeAgendaEntry.category.name}</span>
-                    </span>
-
                     {/* Lifecycle Status Badge */}
                     {activeAgendaEntry.status === 'voting' ? (
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
@@ -1319,13 +1250,13 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                     )}
                   </div>
 
-                  {/* Admin-only CRUD Edit / Delete */}
+                  {/* Admin-only Inline Edit / Delete */}
                   {isAdminForSelectedEntry && (
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        onClick={() => openEditModal(activeAgendaEntry)}
-                        title="Edit Agenda"
+                        onClick={() => startInlineEditTitle(activeAgendaEntry)}
+                        title="Ubah Judul"
                         className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-white border border-transparent hover:border-slate-200 transition"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -1342,12 +1273,17 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                   )}
                 </div>
 
-                {/* Date Tile & Title */}
+                {/* Date Tile & Title (with inline edit mode) */}
                 <div className="flex items-start gap-3 min-w-0">
                   <div className="w-12 h-14 rounded-xl bg-white border border-slate-200 shadow-2xs flex flex-col items-center justify-center shrink-0 overflow-hidden">
                     <span
-                      className="text-[9px] font-bold text-white w-full text-center py-0.5 uppercase tracking-wider"
-                      style={{ backgroundColor: activeAgendaEntry.category.color }}
+                      className={`text-[9px] font-bold text-white w-full text-center py-0.5 uppercase tracking-wider ${
+                        activeAgendaEntry.status === 'approved'
+                          ? 'bg-[#22c55e]'
+                          : activeAgendaEntry.status === 'cancelled'
+                          ? 'bg-[#ef4444]'
+                          : 'bg-[#0088ff]'
+                      }`}
                     >
                       TGL
                     </span>
@@ -1365,69 +1301,54 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                         </span>
                       </span>
                     )}
-                    <h3
-                      className={`text-sm font-extrabold leading-snug ${
-                        activeAgendaEntry.status === 'cancelled'
-                          ? 'text-slate-500 line-through'
-                          : 'text-slate-900'
-                      }`}
-                    >
-                      {activeAgendaEntry.candidate.label || activeAgendaEntry.room.name}
-                    </h3>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      {formatDateDisplay(
-                        activeAgendaEntry.candidate.date,
-                        activeAgendaEntry.candidate.timeSlot
-                      )}
-                    </p>
+
+                    {isEditingTitle ? (
+                      <form
+                        onSubmit={(e) => handleSaveInlineTitle(e, activeAgendaEntry)}
+                        className="space-y-1.5"
+                      >
+                        <input
+                          type="text"
+                          required
+                          autoFocus
+                          value={editTitleValue}
+                          onChange={(e) => setEditTitleValue(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs font-bold bg-white border border-[#0088ff] rounded-lg outline-none"
+                        />
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="submit"
+                            className="px-2.5 py-1 bg-[#0088ff] text-white text-[11px] font-bold rounded-lg hover:bg-[#0070d6] transition"
+                          >
+                            Simpan
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingTitle(false)}
+                            className="px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-slate-200/70 rounded-lg transition"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <h3
+                          className={`text-sm font-extrabold leading-snug ${
+                            activeAgendaEntry.status === 'cancelled'
+                              ? 'text-slate-500 line-through'
+                              : 'text-slate-900'
+                          }`}
+                        >
+                          {activeAgendaEntry.candidate.label || activeAgendaEntry.room.name}
+                        </h3>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {formatDateDisplay(activeAgendaEntry.candidate.date)} • Seharian
+                        </p>
+                      </>
+                    )}
                   </div>
                 </div>
-
-                {/* Time */}
-                <div className="flex items-center gap-2 text-xs text-slate-700 pt-2 border-t border-slate-200/80">
-                  <Clock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                  <span className="font-semibold">
-                    {formatTimeRange(activeAgendaEntry.candidate)}
-                  </span>
-                </div>
-
-                {/* Description */}
-                <div className="flex items-start gap-2 text-xs text-slate-600">
-                  <AlignLeft className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                  <p className="leading-relaxed">
-                    {activeAgendaEntry.candidate.description ||
-                      activeAgendaEntry.room.description ||
-                      'Tidak ada deskripsi tambahan untuk agenda ini.'}
-                  </p>
-                </div>
-
-                {/* Admin Quick Category Assignment */}
-                {isAdminForSelectedEntry && (
-                  <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1 shrink-0">
-                      <Tag className="w-3 h-3" />
-                      <span>Kelompok:</span>
-                    </span>
-                    <select
-                      value={activeAgendaEntry.candidate.categoryId || ''}
-                      onChange={(e) =>
-                        storageService.assignAgendaCategory(
-                          activeAgendaEntry.room.token,
-                          activeAgendaEntry.candidate.id,
-                          e.target.value
-                        )
-                      }
-                      className="text-[11px] font-semibold bg-white border border-slate-200 rounded-lg px-2 py-1 text-slate-700 outline-none focus:border-blue-500 max-w-[180px]"
-                    >
-                      <option value="">Lainnya (Tanpa Kategori)</option>
-                      {(activeAgendaEntry.room.categories || []).map((cat) => (
-                        <option key={cat.id} value={cat.id}>
-                          {cat.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
               </div>
 
               {/* Reschedule History Banner */}
@@ -1617,10 +1538,6 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
                           {activeAgendaEntry.room.name}
                         </p>
                         <p>
-                          <strong className="text-slate-700">Kategori:</strong>{' '}
-                          {activeAgendaEntry.category.name}
-                        </p>
-                        <p>
                           <strong className="text-slate-700">Status Tersimpan:</strong>{' '}
                           {committedUserVote ? committedUserVote.status : 'Belum memilih'}
                         </p>
@@ -1790,38 +1707,72 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
               )}
             </div>
           ) : (
-            /* Empty date selected */
-            <div className="p-5 bg-slate-50 rounded-2xl border border-slate-200/80 text-center space-y-3">
-              <div className="w-12 h-14 mx-auto rounded-xl bg-white border border-slate-200 flex flex-col items-center justify-center overflow-hidden">
-                <span className="text-[9px] font-bold text-white bg-slate-400 w-full text-center py-0.5 uppercase">
-                  TGL
-                </span>
-                <span className="text-xl font-black text-slate-700">
-                  {selectedDateStr.split('-')[2] || '1'}
-                </span>
+            /* Empty date selected — Inline Full-Day Scheduling Form (no popup) */
+            <div className="p-4 bg-[#f8fafc] rounded-2xl border border-[#e2e8f0] space-y-3.5">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-14 rounded-xl bg-white border border-slate-200 flex flex-col items-center justify-center overflow-hidden shrink-0">
+                  <span className="text-[9px] font-bold text-white bg-[#0088ff] w-full text-center py-0.5 uppercase">
+                    TGL
+                  </span>
+                  <span className="text-xl font-black text-slate-800 leading-tight">
+                    {selectedDateStr.split('-')[2] || '1'}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[#0f172a] leading-snug">
+                    {formatDateDisplay(selectedDateStr)}
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    {canCreateAgenda
+                      ? 'Belum ada jadwal • Seharian (Fullday)'
+                      : 'Belum ada jadwal pada tanggal ini.'}
+                  </p>
+                </div>
               </div>
-              <p className="text-xs text-slate-500 font-medium">
-                {calendarMode === 'voting' ? (
-                  <>
-                    Belum ada voting aktif pada{' '}
-                    <strong className="text-slate-700">{formatDateDisplay(selectedDateStr)}</strong>.
-                  </>
-                ) : (
-                  <>
-                    Tidak ada arsip acara pada{' '}
-                    <strong className="text-slate-700">{formatDateDisplay(selectedDateStr)}</strong>.
-                  </>
-                )}
-              </p>
-              {canCreateAgenda && calendarMode === 'voting' && (
-                <button
-                  type="button"
-                  onClick={() => openCreateModal(selectedDateStr)}
-                  className="w-full py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Tambah Voting di Tanggal Ini</span>
-                </button>
+
+              {canCreateAgenda && (
+                <form onSubmit={handleCreateInlineAgenda} className="space-y-2.5 pt-1">
+                  {isAllMode && adminRooms.length > 1 && (
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                        Community
+                      </label>
+                      <select
+                        value={inlineCommunityToken || adminRooms[0]?.token || ''}
+                        onChange={(e) => setInlineCommunityToken(e.target.value)}
+                        className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0088ff] outline-none"
+                      >
+                        {adminRooms.map((r) => (
+                          <option key={r.token} value={r.token}>
+                            {r.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">
+                      Judul Jadwal
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Contoh: Rapat Evaluasi Sprint"
+                      value={inlineTitle}
+                      onChange={(e) => setInlineTitle(e.target.value)}
+                      className="w-full px-3 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:border-[#0088ff] focus:ring-2 focus:ring-blue-100 outline-none transition"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 px-3 bg-[#0088ff] hover:bg-[#0070d6] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Adakan Jadwal</span>
+                  </button>
+                </form>
               )}
             </div>
           )}
@@ -1830,171 +1781,6 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
           </div>
         </div>
       </div>
-
-      {/* ========================================================= */}
-      {/* AGENDA CRUD MODAL (Create & Edit Agenda with Category)    */}
-      {/* ========================================================= */}
-      {crudModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden">
-            <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-slate-50/50">
-              <h3 className="font-bold text-slate-900 text-sm">
-                {crudMode === 'create' ? 'Tambah Voting Agenda Baru' : 'Edit Agenda'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setCrudModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveAgendaForm} className="p-4 space-y-3.5">
-              {/* Community selector (when creating in ALL mode) */}
-              {crudMode === 'create' && isAllMode && adminRooms.length > 0 && (
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Community
-                  </label>
-                  <select
-                    value={formCommunityToken}
-                    onChange={(e) => {
-                      setFormCommunityToken(e.target.value);
-                      setFormCategoryId('');
-                    }}
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-600 outline-none"
-                  >
-                    {adminRooms.map((r) => (
-                      <option key={r.token} value={r.token}>
-                        {r.name} ({r.token})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Judul Agenda *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Contoh: Rapat Evaluasi Sprint"
-                  value={formTitle}
-                  onChange={(e) => setFormTitle(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-600 outline-none"
-                />
-              </div>
-
-              {/* Category selector */}
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                    Kategori Acara
-                  </label>
-                  {isCurrentRoomAdmin && room && (
-                    <button
-                      type="button"
-                      onClick={() => setIsCategoryModalOpen(true)}
-                      className="text-[10px] font-bold text-indigo-600 hover:underline"
-                    >
-                      + Kelola Kategori
-                    </button>
-                  )}
-                </div>
-                <select
-                  value={formCategoryId}
-                  onChange={(e) => setFormCategoryId(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-600 outline-none"
-                >
-                  <option value="">Lainnya (Tanpa Kategori)</option>
-                  {(formTargetRoom?.categories || []).map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {cat.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Tanggal *
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={formDate}
-                  onChange={(e) => setFormDate(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-600 outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Jam Mulai
-                  </label>
-                  <input
-                    type="time"
-                    value={formStartTime}
-                    onChange={(e) => setFormStartTime(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-600 outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Jam Selesai
-                  </label>
-                  <input
-                    type="time"
-                    value={formEndTime}
-                    onChange={(e) => setFormEndTime(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-600 outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Deskripsi Event / Agenda
-                </label>
-                <textarea
-                  rows={3}
-                  placeholder="Tuliskan detail pembahasan, lokasi, atau link meeting..."
-                  value={formDescription}
-                  onChange={(e) => setFormDescription(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-600 outline-none resize-none"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setCrudModalOpen(false)}
-                  className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-sm transition"
-                >
-                  {crudMode === 'create' ? 'Simpan Voting' : 'Simpan Perubahan'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Category Manager Modal (Admin) */}
-      <CategoryManagerModal
-        isOpen={isCategoryModalOpen}
-        room={room}
-        onClose={() => setIsCategoryModalOpen(false)}
-      />
 
       {/* Approve Modal */}
       <ApproveEventModal

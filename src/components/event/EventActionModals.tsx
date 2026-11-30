@@ -11,11 +11,9 @@ import {
 import type { Room, CandidateDate } from '../../types';
 import {
   formatDateDisplay,
-  formatTimeRange,
   getEffectiveAgendaStatus,
   getLocalDateString,
 } from '../../lib/rankingEngine';
-import { resolveCategory, hexToRgba } from '../../lib/categoryColors';
 
 // ============================================================================
 // 1. ApproveEventModal — Confirm approving a voting item & optional admin notes
@@ -46,8 +44,6 @@ export const ApproveEventModal: React.FC<ApproveEventModalProps> = ({
 
   if (!isOpen || !room || !candidate) return null;
 
-  const cat = resolveCategory(room.categories, candidate.categoryId);
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onConfirm(notes.trim());
@@ -65,7 +61,7 @@ export const ApproveEventModal: React.FC<ApproveEventModalProps> = ({
             <div>
               <h3 className="font-bold text-slate-900 text-sm">Setujui Jadwal Final</h3>
               <p className="text-[11px] text-slate-500">
-                Agenda akan dipindahkan ke kalender Arsip sebagai Terjadwal
+                Agenda akan dipindahkan ke daftar Terjadwal
               </p>
             </div>
           </div>
@@ -79,27 +75,12 @@ export const ApproveEventModal: React.FC<ApproveEventModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div className="p-3.5 bg-emerald-50/70 rounded-xl border border-emerald-200 space-y-1.5">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span
-                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
-                style={{
-                  backgroundColor: hexToRgba(cat.color, 0.14),
-                  color: cat.color,
-                }}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full"
-                  style={{ backgroundColor: cat.color }}
-                />
-                {cat.name}
-              </span>
-            </div>
+          <div className="p-3.5 bg-emerald-50/70 rounded-xl border border-emerald-200 space-y-1">
             <p className="text-sm font-extrabold text-slate-900">
               {candidate.label || room.name}
             </p>
             <p className="text-xs font-semibold text-emerald-800">
-              {formatDateDisplay(candidate.date, candidate.timeSlot)} • {formatTimeRange(candidate)}
+              {formatDateDisplay(candidate.date)} • Seharian
             </p>
           </div>
 
@@ -169,7 +150,6 @@ export const CancelEventModal: React.FC<CancelEventModalProps> = ({
 
   const currentStatus = getEffectiveAgendaStatus(candidate, room);
   const isApproved = currentStatus === 'approved';
-  const cat = resolveCategory(room.categories, candidate.categoryId);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,19 +188,6 @@ export const CancelEventModal: React.FC<CancelEventModalProps> = ({
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div className="p-3.5 bg-rose-50/60 rounded-xl border border-rose-200 space-y-1.5">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span
-                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
-                style={{
-                  backgroundColor: hexToRgba(cat.color, 0.14),
-                  color: cat.color,
-                }}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full"
-                  style={{ backgroundColor: cat.color }}
-                />
-                {cat.name}
-              </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-rose-700 border border-rose-200">
                 {isApproved ? 'Status saat ini: Disetujui' : 'Status saat ini: Sedang Divoting'}
               </span>
@@ -229,7 +196,7 @@ export const CancelEventModal: React.FC<CancelEventModalProps> = ({
               {candidate.label || room.name}
             </p>
             <p className="text-xs text-slate-600">
-              {formatDateDisplay(candidate.date, candidate.timeSlot)} • {formatTimeRange(candidate)}
+              {formatDateDisplay(candidate.date)} • Seharian
             </p>
           </div>
 
@@ -314,8 +281,6 @@ export const RescheduleEventModal: React.FC<RescheduleEventModalProps> = ({
   onConfirm,
 }) => {
   const [newDate, setNewDate] = useState('');
-  const [newStartTime, setNewStartTime] = useState('');
-  const [newEndTime, setNewEndTime] = useState('');
   const [reason, setReason] = useState('');
   const [reopenVoting, setReopenVoting] = useState(false);
   const [resetVotes, setResetVotes] = useState(true);
@@ -327,8 +292,6 @@ export const RescheduleEventModal: React.FC<RescheduleEventModalProps> = ({
       const todayStr = getLocalDateString();
       const baseDate = candidate.date < todayStr ? todayStr : candidate.date;
       setNewDate(addDaysToIso(baseDate, 7));
-      setNewStartTime(candidate.startTime || '');
-      setNewEndTime(candidate.endTime || '');
       setReason('');
       setReopenVoting(false);
       setResetVotes(true);
@@ -343,7 +306,6 @@ export const RescheduleEventModal: React.FC<RescheduleEventModalProps> = ({
   const isCancelledVoting = currentStatus === 'cancelled' && candidate.cancelledFrom === 'voting';
   const canChooseMode =
     isApproved || (currentStatus === 'cancelled' && candidate.cancelledFrom === 'approved');
-  const cat = resolveCategory(room.categories, candidate.categoryId);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -355,18 +317,13 @@ export const RescheduleEventModal: React.FC<RescheduleEventModalProps> = ({
     }
 
     const isSameDate = newDate === candidate.date;
-    const isSameTime =
-      (newStartTime || '') === (candidate.startTime || '') &&
-      (newEndTime || '') === (candidate.endTime || '');
-    if (isSameDate && isSameTime && !reopenVoting && currentStatus !== 'cancelled') {
-      setError('Pilih tanggal atau jam pengganti yang berbeda dari jadwal sebelumnya.');
+    if (isSameDate && !reopenVoting && currentStatus !== 'cancelled') {
+      setError('Pilih tanggal pengganti yang berbeda dari jadwal sebelumnya.');
       return;
     }
 
     onConfirm({
       newDate,
-      newStartTime: newStartTime || undefined,
-      newEndTime: newEndTime || undefined,
       reason: reason.trim(),
       reopenVoting: canChooseMode ? reopenVoting : isCancelledVoting,
       resetVotes: canChooseMode && reopenVoting ? resetVotes : false,
@@ -385,7 +342,7 @@ export const RescheduleEventModal: React.FC<RescheduleEventModalProps> = ({
             <div>
               <h3 className="font-bold text-slate-900 text-sm">Undur Jadwal Acara</h3>
               <p className="text-[11px] text-slate-500">
-                Pindahkan tanggal/waktu acara dan catat riwayat perubahannya
+                Pindahkan tanggal acara dan catat riwayat perubahannya
               </p>
             </div>
           </div>
@@ -407,29 +364,14 @@ export const RescheduleEventModal: React.FC<RescheduleEventModalProps> = ({
 
           {/* Current Schedule Preview */}
           <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span
-                className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
-                style={{
-                  backgroundColor: hexToRgba(cat.color, 0.14),
-                  color: cat.color,
-                }}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full"
-                  style={{ backgroundColor: cat.color }}
-                />
-                {cat.name}
-              </span>
-              <span className="text-[10px] font-semibold text-slate-500">Jadwal Sebelumnya</span>
-            </div>
+            <span className="text-[10px] font-semibold text-slate-500">Jadwal Sebelumnya</span>
             <p className="text-xs font-bold text-slate-900">{candidate.label || room.name}</p>
             <p className="text-[11px] text-slate-500 line-through">
-              {formatDateDisplay(candidate.date, candidate.timeSlot)} • {formatTimeRange(candidate)}
+              {formatDateDisplay(candidate.date)} • Seharian
             </p>
           </div>
 
-          {/* New Date & Time */}
+          {/* New Date (Full-day) */}
           <div>
             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
               Tanggal Pengganti *
@@ -446,31 +388,6 @@ export const RescheduleEventModal: React.FC<RescheduleEventModalProps> = ({
                 Catatan: Tanggal baru lebih awal dari jadwal sebelumnya (dimajukan).
               </p>
             )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Jam Mulai Baru
-              </label>
-              <input
-                type="time"
-                value={newStartTime}
-                onChange={(e) => setNewStartTime(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-500 outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                Jam Selesai Baru
-              </label>
-              <input
-                type="time"
-                value={newEndTime}
-                onChange={(e) => setNewEndTime(e.target.value)}
-                className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-500 outline-none"
-              />
-            </div>
           </div>
 
           {/* Approved Event Mode Choice */}

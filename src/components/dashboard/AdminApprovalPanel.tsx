@@ -18,7 +18,6 @@ import type { Room, Member, CandidateDate } from '../../types';
 import {
   rankCandidateDates,
   formatDateDisplay,
-  formatTimeRange,
   getEffectiveAgendaStatus,
   getArchiveLifecycle,
   getLocalDateString,
@@ -338,7 +337,7 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
                         {cd.label || room.name}
                       </h4>
                       <p className="text-xs text-slate-500">
-                        {formatDateDisplay(cd.date, cd.timeSlot)} • {formatTimeRange(cd)}
+                        {formatDateDisplay(cd.date)}
                       </p>
                       <p className="text-[11px] text-slate-400">
                         Kehadiran tercatat: {availableCount} / {room.members.length} anggota
@@ -451,8 +450,7 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
                         </div>
 
                         <p className="text-xs font-semibold text-slate-600 mt-0.5">
-                          {formatDateDisplay(result.date, result.timeSlot)} •{' '}
-                          {formatTimeRange(candidate)}
+                          {formatDateDisplay(result.date)}
                         </p>
 
                         {/* Stats line */}
@@ -646,7 +644,7 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
                         {cd.label || room.name}
                       </h4>
                       <p className="text-xs text-slate-500">
-                        {formatDateDisplay(cd.date, cd.timeSlot)} • {formatTimeRange(cd)}
+                        {formatDateDisplay(cd.date)}
                       </p>
                       <p className="text-[11px] text-slate-400">
                         Kehadiran tercatat: {availableCount} / {room.members.length} anggota
