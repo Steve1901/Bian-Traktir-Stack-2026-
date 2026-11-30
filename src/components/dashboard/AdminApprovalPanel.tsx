@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Filter,
   Check,
+  ChevronLeft,
 } from 'lucide-react';
 import type { Room, Member, CandidateDate } from '../../types';
 import {
@@ -33,6 +34,7 @@ interface AdminApprovalPanelProps {
   room: Room;
   activeUser: Member | null;
   onFinalize: (dateId: string, notes: string) => void;
+  onBackToCalendar?: () => void;
 }
 
 type ArchiveFilterType = 'all' | 'terlaksana' | 'cancelled';
@@ -41,6 +43,7 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
   room,
   activeUser,
   onFinalize,
+  onBackToCalendar,
 }) => {
   const [archiveFilter, setArchiveFilter] = useState<ArchiveFilterType>('all');
   const [archiveFilterOpen, setArchiveFilterOpen] = useState(false);
@@ -148,6 +151,20 @@ export const AdminApprovalPanel: React.FC<AdminApprovalPanelProps> = ({
 
   return (
     <div className="space-y-6">
+      {onBackToCalendar && (
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={onBackToCalendar}
+            className="px-3.5 py-2 rounded-full bg-white hover:bg-slate-50 shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] text-xs font-bold text-[#0f172a] flex items-center gap-1.5 transition"
+          >
+            <ChevronLeft className="w-4 h-4 text-[#0088ff]" />
+            <span>Kembali ke Kalender</span>
+          </button>
+          <span className="text-xs font-bold text-[#475569] truncate">{room.name}</span>
+        </div>
+      )}
+
       {/* Always-Visible Kriteria Panel (Clean white card, no header title/purple icon) */}
       <div className="bg-white rounded-[18px] p-5 shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Must-Attend Toggles */}

@@ -137,16 +137,8 @@ export function App() {
         room={room}
         allRooms={allRooms}
         activeUser={activeUser}
-        currentTab={currentTab}
         onSelectTab={setCurrentTab}
-        onSelectRoom={(token) => {
-          setActiveToken(token);
-          setCurrentTab('calendar');
-          setCalendarMode('voting');
-        }}
         onSelectUser={handleSelectUser}
-        onOpenCreateModal={() => setIsCreateOpen(true)}
-        onOpenJoinModal={() => setIsJoinOpen(true)}
       />
 
       {/* Main Container — Direct into 3-Column Figma Layout (px-7 pt-5 pb-7) */}
@@ -181,6 +173,7 @@ export function App() {
                 }}
                 onOpenCreateModal={() => setIsCreateOpen(true)}
                 onOpenJoinModal={() => setIsJoinOpen(true)}
+                onOpenAdmin={() => setCurrentTab('admin')}
               />
             )}
 
@@ -189,6 +182,7 @@ export function App() {
                 room={room}
                 activeUser={activeUser}
                 onFinalize={handleFinalize}
+                onBackToCalendar={() => setCurrentTab('calendar')}
               />
             )}
 

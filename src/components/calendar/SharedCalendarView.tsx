@@ -85,6 +85,7 @@ interface SharedCalendarViewProps {
   onSelectRoom?: (token: string) => void;
   onOpenCreateModal?: () => void;
   onOpenJoinModal?: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
@@ -97,6 +98,7 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
   onSelectRoom,
   onOpenCreateModal,
   onOpenJoinModal,
+  onOpenAdmin,
 }) => {
   const todayStr = getLocalDateString();
 
@@ -667,6 +669,30 @@ export const SharedCalendarView: React.FC<SharedCalendarViewProps> = ({
               </div>
             )}
           </div>
+
+          {/* Admin Panel Button in Left Sidebar (Admin only) */}
+          {isCurrentRoomAdmin && onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="w-full bg-white hover:bg-slate-50 rounded-[16px] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] px-4 py-3 flex items-center justify-between gap-2 text-left transition group"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-[#e9f3ff] text-[#0088ff] flex items-center justify-center shrink-0 group-hover:bg-[#0088ff] group-hover:text-white transition">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-extrabold text-[#0f172a] leading-tight">
+                    Panel Admin
+                  </p>
+                  <p className="text-[10px] font-medium text-[#94a3b8]">
+                    Persetujuan &amp; Kriteria
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#0088ff] transition shrink-0" />
+            </button>
+          )}
 
           {/* Card 2: MEMBERS (Figma 33:19) */}
           <div className="bg-white rounded-[18px] shadow-[0_1px_3px_0_rgba(15,23,41,0.04)] px-[16px] py-[20px] flex flex-col gap-[14px] flex-1">
